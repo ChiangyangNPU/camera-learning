@@ -31,6 +31,7 @@ flowchart TB
         Q4["Trace 面试题（26）"]
         Q6["性能分析面试题（46）"]
         Q5["通用面试题（69）"]
+        Q7["显示链路面试题（56）"]
     end
     subgraph IOS["iOS 学习闭环"]
         B1["iOS 学习文档（9 章）"] --> B2["iOS 接口文档（6 章）"]
@@ -42,6 +43,7 @@ flowchart TB
     A4 -.->|"ISP/平台考点"| Q2
     A8 -.->|"离线会话考点（Q12/Q46）"| Q2
     A10 -.->|"显示/预览合成考点"| Q2
+    A10 -.->|"显示链路考点"| Q7
     A6 -.->|"性能考点"| Q4
     A7 -.->|"性能体系考点"| Q6
     A9 -.->|"通用考点（题/解对照）"| Q5
@@ -72,7 +74,7 @@ camera-learning/
 │   ├── Android_Camera_OfflineSession文档.md # ★ 专题：离线会话三层官方语义（App/Service/HAL，API 30+，全链路时序与约束清单）
 │   ├── Android_Camera_显示链路文档.md # ★ 专题：图形栈全景（Surface/BufferQueue/SF/HWC）与相机预览显示两路径
 │   ├── Android_开发知识文档.md        # ★ 通用底座：组件/IPC/Handler/View/Jetpack/协程/Compose/网络/存储/性能/稳定性/构建/安全/版本演进（14 章）
-│   ├── interview/                    # 面试题集（6 份）
+│   ├── interview/                    # 面试题集（7 份）
 │   │   ├── Android_Camera_APP_面试题.md  # APP 层综合（65 题，★~★★★ 分级）
 │   │   ├── Android_Camera_系统面试题.md  # framework/HAL/ISP 系统向进阶（45 题）
 │   │   ├── Android_Camera_追问链面试题.md # 面试官追问链模拟（16 条链，逐层下潜）
@@ -174,7 +176,7 @@ iOS 系列文档特性：
 * 章节组织与 Android 系列同位对照（学习/接口/ISP 三份 ↔ Android 四份），每个 3A 与能力主题均给出 Android 元数据/接口的映射表；
 * 全部流程图/时序图为 Mermaid 语法；iOS 26（2025）与 WWDC26 的新 API（Cinematic 捕获、Capture Controls、ProRes RAW/Genlock、高分辨率拍照）已纳入版本演进与能力章节。
 
-## 面试题集（6 份）
+## 面试题集（7 份）
 
 | 文档                                                                           | 定位                                                                                     | 题量          |
 | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------- |
@@ -183,9 +185,10 @@ iOS 系列文档特性：
 | [Android\_Camera\_追问链面试题.md](Android/interview/Android_Camera_追问链面试题.md)     | 模拟真实面试节奏：16 条追问链逐层下潜（APP → 框架 → HAL/驱动），标注答断点与链底 ⏹                                     | 16 链 \~80 问 |
 | [Android\_Camera\_Trace面试题.md](Android/interview/Android_Camera_Trace面试题.md) | Camera 性能分析 trace 专项：trace 基础/抓取、启动与拍照延迟分析、方法论与实战案例，答案可回溯到《Android\_Camera\_Trace分析文档》 | 26 题        |
 | [Android\_Camera\_性能分析面试题.md](Android/interview/Android_Camera_性能分析面试题.md) | Camera 性能工程专项：指标体系与度量、启动/预览/拍照优化、内存与多路流带宽、功耗热与降级矩阵、线上监控与 CI 回归、实战案例；板块九为公开资料扩展（JankStats/Thermal API/功耗工具链/CameraX 性能/Vitals/Macrobenchmark/行业 KPI） | 46 题        |
+| [Android\_Camera\_显示链路面试题.md](Android/interview/Android_Camera_显示链路面试题.md) | 图形栈与预览显示专项：图形栈全景、BufferQueue 与缓冲管理、Fence 双视角、SF 合成与 VSync、SurfaceView/TextureView 选型、相机预览实战（旋转/首帧/背压/高刷）、trace 与 dumpsys 定位、场景设计；答案可回溯《Android\_Camera\_显示链路文档》 | 56 题        |
 | [Android\_通用面试题.md](Android/interview/Android_通用面试题.md)                      | 通用八股：组件/Handler/View（含自定义 View 专题）/IPC/协程/性能/Jetpack/Kotlin/Compose/网络/ART，含相机场景交叉引用   | 69 题        |
 
-建议用法：按目标岗位选题集（APP 岗 → APP 综合 + 通用 + 追问链；系统/framework 岗 → 系统 + APP 综合；性能优化岗 → 性能分析 + Trace 专项 + 系统题 Q40/Q41）；六份题集互为索引，答案可回溯到对应主文档章节。
+建议用法：按目标岗位选题集（APP 岗 → APP 综合 + 通用 + 追问链；系统/framework 岗 → 系统 + APP 综合；性能优化岗 → 性能分析 + Trace 专项 + 系统题 Q40/Q41；显示/多媒体岗 → 显示链路专项）；七份题集互为索引，答案可回溯到对应主文档章节。
 
 ## 资料来源与致谢
 
@@ -225,3 +228,4 @@ iOS 系列文档特性：
 * 2026-10-26：《Android\_Camera\_源码链路文档》第 5 章补充 5.4.3"三相位：一次上屏挂在两个 vsync 上"（A 层，引 AOSP VSYNC 官方专页）：硬件 vsync 唯一（HWC 产生）经 DispSync 软件锁相环拆为 VSYNC（app 相位）与 SF\_VSYNC（合成相位）两路信号、相位偏移配置项与"显示 N/合成 N+1/渲染 N+2"流水线并行原理及代价（deadline 由此推导）、相机作为唯一不对齐任何相位的生产者的位置与三相位时间轴图；《Trace 分析文档》1.5.1 补"Choreographer 收 VSYNC app 相位"交叉引用（1129 → 1153 行）。
 * 2026-10-30：新增《Android\_开发知识文档》（通用开发体系，14 章 + dev\_docs/ 分章源文件）：组件与生命周期、进程与 IPC（Binder/AIDL）、Handler 消息机制与同步屏障、View 体系与事件分发、Jetpack 与官方架构指南、Kotlin 协程与 Flow、Compose（重组/副作用/渲染性能）、网络与序列化、存储（SP 缺陷/DataStore/Scoped Storage）、性能索引章、稳定性与测试、构建与发布、安全与权限、版本演进（API 30→37 速查）；版本事实经联网校准（Android 17 = API 37、AGP 9.0、Kotlin 2.x/K2）；与《Android\_通用面试题》69 题构成题/解对照，README 关系图谱新增 A9 节点。
 * 2026-11-29：新增《Android\_Camera\_显示链路文档》（图形栈与相机预览显示专题，7 章）：图形栈全景（三方角色/UI 帧与相机帧两条生命线）、核心对象（Surface/SurfaceControl/BufferQueue 状态机/BLASTBufferQueue/fence 图形与相机双视角辨析）、SurfaceFlinger 合成（HWC overlay vs GPU Client/pre-rotation/相机层两种形态）、消费端家族八维对比（SurfaceView/TextureView/SurfaceTexture/ImageReader/录制 Surface/PreviewView）、相机预览两条路径（直通与 GL 中转时序图、时延帧数账、旋转两套解法含 Camera2Demo 实测经验、背压机制链）、7 条坑位清单、dumpsys/trace 定位与优化清单、面试速记 10 条；源码级细节指路《源码链路文档》第 5 章并与其 1.7/4.6、《接口文档》1.8、《性能分析文档》第 4/6 章、《算法集成文档》第 2 章交叉引用；README 关系图谱新增 A10 节点。
+* 2026-11-29：新增面试题集《Android\_Camera\_显示链路面试题》（56 题，8 板块：图形栈全景/BufferQueue 与缓冲管理/Fence 与同步/SurfaceFlinger 合成与 VSync/SurfaceView·TextureView 消费端选型/相机预览显示实战/trace 与 dumpsys 定位/综合场景设计，★~★★★ 分级，答案含机制/表格/坑位与逐题文档回溯），面试题集增至 7 份；README 关系图谱新增 Q7 节点并与显示链路文档 A10 互连；《Android\_Camera\_显示链路文档》补配套题集交叉引用与阅读路径。
