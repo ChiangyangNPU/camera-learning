@@ -21,6 +21,8 @@ flowchart TB
         A3 --> A8["OfflineSession 文档<br/>离线会话专题（官方源码级）"]
         A5 --> A8
         A1 --> A9["开发知识文档<br/>通用开发体系（14 章）"]
+        A3 --> A10["显示链路文档<br/>图形栈与预览显示"]
+        A6 --> A10
     end
     subgraph IV["面试题集（按考点反查主文档）"]
         Q1["APP 面试题（65）"]
@@ -39,6 +41,7 @@ flowchart TB
     A3 -.->|"系统考点"| Q2
     A4 -.->|"ISP/平台考点"| Q2
     A8 -.->|"离线会话考点（Q12/Q46）"| Q2
+    A10 -.->|"显示/预览合成考点"| Q2
     A6 -.->|"性能考点"| Q4
     A7 -.->|"性能体系考点"| Q6
     A9 -.->|"通用考点（题/解对照）"| Q5
@@ -67,6 +70,7 @@ camera-learning/
 │   ├── Android_Camera_性能分析文档.md # ★ 性能总纲：指标/度量/分域优化/线上体系，含官方与业界实践（8 章）
 │   ├── Android_Camera_算法集成文档.md # ★ 算法工程：预览/拍照两条链路的算法集成与选型（5 章）
 │   ├── Android_Camera_OfflineSession文档.md # ★ 专题：离线会话三层官方语义（App/Service/HAL，API 30+，全链路时序与约束清单）
+│   ├── Android_Camera_显示链路文档.md # ★ 专题：图形栈全景（Surface/BufferQueue/SF/HWC）与相机预览显示两路径
 │   ├── Android_开发知识文档.md        # ★ 通用底座：组件/IPC/Handler/View/Jetpack/协程/Compose/网络/存储/性能/稳定性/构建/安全/版本演进（14 章）
 │   ├── interview/                    # 面试题集（6 份）
 │   │   ├── Android_Camera_APP_面试题.md  # APP 层综合（65 题，★~★★★ 分级）
@@ -142,6 +146,12 @@ ISP/3A 文档额外特性：厂商闭源内容（CAMX/mtkcam 内部）按 **A（
 |---|---|---|
 | [Android_Camera_OfflineSession文档.md](Android/Android_Camera_OfflineSession文档.md) | 离线会话（Offline Session）官方源码级专题：问题定义与核心思想、版本与能力地图（App API 30 / HIDL 3.6 / AIDL HAL）、App 层 API 语义（switchToOffline、supportsOfflineProcessing、回调与状态机）、完整 App 使用流程图/时序图与 Java 示例（连拍中途切模式全链路）、系统内部全链路切换时序图、Framework 原生层（CameraDeviceClient/Camera3OfflineSession/CameraOfflineSessionClient）、HAL AIDL 协议逐条解析（含 HalStream.supportOffline 规则与离线期间保证流组合）、17 条约束速查表、与 abortCaptures/ZSL/CameraX/iOS 机制对比、面试速记 10 条；全部关键语义附 AOSP/官方出处链接 | 离线会话机制深潜、App 集成参考、系统向面试、HAL 协议核对 |
 
+## Camera 显示链路文档（图形栈 × 预览显示）
+
+| 文档 | 内容 | 适用场景 |
+|---|---|---|
+| [Android_Camera_显示链路文档.md](Android/Android_Camera_显示链路文档.md) | 图形显示体系与相机预览的专题整合（7 章）：图形栈全景（App/SurfaceFlinger/HWC 三方、UI 帧与相机帧两条生命线）、核心对象（Surface/SurfaceControl/BufferQueue 状态机/BLASTBufferQueue/fence 双视角辨析）、SurfaceFlinger 合成（HWC overlay vs GPU Client、pre-rotation、相机层两种形态）、消费端家族八维对比（SurfaceView/TextureView/SurfaceTexture/ImageReader/录制 Surface/PreviewView）、**相机预览两条路径**（直通与 GL 中转的完整时序图、时延帧数账、旋转两套解法含 Camera2Demo 实测经验、背压机制链）、7 条坑位清单、dumpsys/trace 定位与优化清单、面试速记 10 条；源码级细节指路《源码链路文档》第 5 章，不重复 | 预览显示选型与时延优化、预览旋转/黑块/背压排障、系统向面试（SF/HWC/fence） |
+
 ## Android 开发知识文档（通用底座）
 
 | 文档 | 内容 | 适用场景 |
@@ -214,3 +224,4 @@ iOS 系列文档特性：
 * 2026-10-26：《Android\_Camera\_源码链路文档》新增第 5 章"从 queueBuffer 到屏幕：BufferQueue 与显示链路"（967 → 1129 行，4 章 → 5 章）：BufferQueue 官方模型与生命周期/gralloc 分配跨进程共享、BLASTBufferQueue 逐成员源码分析（one-way 事务/mMaxAcquiredBuffers=1/releaseBufferCallback 闭环/transactionCommittedCallback 与 FrameTimeline 衔接/Android Studio profiler 计数器）、SurfaceFlinger vsync 工作循环与 HWC/客户端合成分工及预旋转、SurfaceTexture 双队列与 TextureView、VSync 相位差端到端时序；A 层 = AOSP 图形官方文档三页 + frameworks/native BLASTBufferQueue.h（main 分支核对）；README 关系与 Trace 文档交叉引用同步更新。
 * 2026-10-26：《Android\_Camera\_源码链路文档》第 5 章补充 5.4.3"三相位：一次上屏挂在两个 vsync 上"（A 层，引 AOSP VSYNC 官方专页）：硬件 vsync 唯一（HWC 产生）经 DispSync 软件锁相环拆为 VSYNC（app 相位）与 SF\_VSYNC（合成相位）两路信号、相位偏移配置项与"显示 N/合成 N+1/渲染 N+2"流水线并行原理及代价（deadline 由此推导）、相机作为唯一不对齐任何相位的生产者的位置与三相位时间轴图；《Trace 分析文档》1.5.1 补"Choreographer 收 VSYNC app 相位"交叉引用（1129 → 1153 行）。
 * 2026-10-30：新增《Android\_开发知识文档》（通用开发体系，14 章 + dev\_docs/ 分章源文件）：组件与生命周期、进程与 IPC（Binder/AIDL）、Handler 消息机制与同步屏障、View 体系与事件分发、Jetpack 与官方架构指南、Kotlin 协程与 Flow、Compose（重组/副作用/渲染性能）、网络与序列化、存储（SP 缺陷/DataStore/Scoped Storage）、性能索引章、稳定性与测试、构建与发布、安全与权限、版本演进（API 30→37 速查）；版本事实经联网校准（Android 17 = API 37、AGP 9.0、Kotlin 2.x/K2）；与《Android\_通用面试题》69 题构成题/解对照，README 关系图谱新增 A9 节点。
+* 2026-11-29：新增《Android\_Camera\_显示链路文档》（图形栈与相机预览显示专题，7 章）：图形栈全景（三方角色/UI 帧与相机帧两条生命线）、核心对象（Surface/SurfaceControl/BufferQueue 状态机/BLASTBufferQueue/fence 图形与相机双视角辨析）、SurfaceFlinger 合成（HWC overlay vs GPU Client/pre-rotation/相机层两种形态）、消费端家族八维对比（SurfaceView/TextureView/SurfaceTexture/ImageReader/录制 Surface/PreviewView）、相机预览两条路径（直通与 GL 中转时序图、时延帧数账、旋转两套解法含 Camera2Demo 实测经验、背压机制链）、7 条坑位清单、dumpsys/trace 定位与优化清单、面试速记 10 条；源码级细节指路《源码链路文档》第 5 章并与其 1.7/4.6、《接口文档》1.8、《性能分析文档》第 4/6 章、《算法集成文档》第 2 章交叉引用；README 关系图谱新增 A10 节点。
