@@ -1,6 +1,6 @@
 # Android Camera 框架学习文档
 
-> 本文档依据 Android 开源项目（AOSP）官方文档（中文版）"摄像头（Camera）"板块的全部页面整理而成，覆盖概览、架构、核心概念、性能、相机功能、版本控制六大板块共 32 个页面，面向希望系统学习 Android Camera 框架的工程师。
+> 本文档依据 Android 开源项目（AOSP）官方文档（中文版）"摄像头（Camera）"板块的全部页面整理而成，覆盖概览、架构、核心概念、性能、相机功能、版本控制六大板块共 31 个页面，面向希望系统学习 Android Camera 框架的工程师。
 >
 > 官方文档入口：<https://source.android.google.cn/docs/core/camera?hl=zh-cn>
 > 整理日期：2026-08-30（AOSP 文档持续更新，细节请以官方页面为准）

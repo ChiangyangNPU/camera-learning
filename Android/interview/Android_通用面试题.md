@@ -173,11 +173,11 @@ ViewRootImpl 触发 `performTraversals`：measure 自顶向下递归（父容器
 
 ### Q18. 事件分发机制？滑动冲突怎么解？ ★★
 
-链路：Activity → Window → ViewGroup.dispatchTouchEvent → onInterceptTouchEvent → 子 View\.dispatchTouchEvent → onTouchEvent；`onTouch`（Listener）优先于 `onTouchEvent`；DOWN 决定"谁消费"，后续 MOVE/UP 直接派发给 DOWN 时命中的 target（child 用 `requestDisallowInterceptTouchEvent` 抢权）。冲突解法模板：外部拦截法（父容器 onIntercept 按滑动方向判断）、内部拦截法（子 View 在 dispatch 中配合 disallow）、嵌套滑动 NestedScrolling（ parental-child 协作 API，RecyclerView/CoordinatorLayout 用它）。
+链路：Activity → Window → ViewGroup.dispatchTouchEvent → onInterceptTouchEvent → 子 View\.dispatchTouchEvent → onTouchEvent；`onTouch`（Listener）优先于 `onTouchEvent`；DOWN 决定"谁消费"，后续 MOVE/UP 直接派发给 DOWN 时命中的 target（child 用 `requestDisallowInterceptTouchEvent` 抢权）。冲突解法模板：外部拦截法（父容器 onIntercept 按滑动方向判断）、内部拦截法（子 View 在 dispatch 中配合 disallow）、嵌套滑动 NestedScrolling（parent-child 协作 API，RecyclerView/CoordinatorLayout 用它）。
 
 ### Q19. requestLayout / invalidate / postInvalidate 区别？ ★
 
-`requestLayout`：布局变化（尺寸/位置可能变），从该 View 向上标脏 PFLAG\_FORCE\_LAYOUT 并触发测量+布局+重绘；`invalidate`：仅重绘（标脏绘制区，触发 draw），必须在主线程；`postInvalidate`：非线程安全的线程版重绘。调用 requestLayout 而尺寸没变时不会重复 measure（跳过优化），但若在 onLayout 里反向改尺寸易造成无限循环。
+`requestLayout`：布局变化（尺寸/位置可能变），从该 View 向上标脏 PFLAG\_FORCE\_LAYOUT 并触发测量+布局+重绘，必须在主线程；`invalidate`：仅重绘（标脏绘制区，触发 draw），**必须在主线程**；`postInvalidate`：**线程安全**版重绘，可在子线程调用（内部 post 到主线程执行），代价是多一次消息派发。调用 requestLayout 而尺寸没变时不会重复 measure（跳过优化），但若在 onLayout 里反向改尺寸易造成无限循环。
 
 ### Q20. SurfaceView / TextureView 区别？相机预览为什么常用 SurfaceView？ ★★★
 
@@ -283,7 +283,7 @@ recycle：官方 API 契约要求用完 `recycle()`。TypedArray 内部持有资
 
 ### Q28. Android 进程优先级（oom\_adj）体系？ ★★
 
-前台（拥有可见 Activity/前台服务）> 可见 > 服务 > 缓存（LRU 列表）。Android 9 起引入 **Cached App Optimizer**，Android 11 起默认启用缓存进程冻结（cached apps freezer，基于 cgroup freezer）：缓存进程被冻结后完全停止运行。系统按优先级从低到高杀进程回收内存（LMK）。相机侧关联：后台进程的相机 client 会被 CameraService 主动驱逐（对应相机面试题 Q3）。
+前台（拥有可见 Activity/前台服务）> 可见 > 服务 > 缓存（LRU 列表）。**Android 11** 起 Cached App Optimizer 默认启用缓存进程冻结（cached apps freezer，基于 cgroup freezer）：缓存进程被冻结后完全停止运行。系统按优先级从低到高杀进程回收内存（LMK）。相机侧关联：后台 uid 打开相机会被 CameraService 直接拒绝（`ERROR_CAMERA_DISABLED`），已打开的 client 在 uid 转入 idle 时被挂起（对应系统题 Q3、源码链路文档 2.4）。
 
 ### Q29. Binder 为什么一次拷贝？原理是什么？ ★★★
 

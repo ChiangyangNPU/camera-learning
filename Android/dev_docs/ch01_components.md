@@ -53,7 +53,7 @@
 
 - 生命周期比 Activity 多 `onAttach/onCreateView/onViewCreated/onDestroyView`；**View 销毁（onDestroyView）与 Fragment 实例销毁（onDestroy）分离**是泄漏高发点：View 绑定的协程/观察者必须在 onDestroyView 取消（B 层）；
 - 管理：FragmentManager + BackStack；事务写法 `supportFragmentManager.commit { replace... addToBackStack... }`；
-- 与 ViewPager2 搭配用 `FragmentStateAdapter`，构造传 `BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT`——可见性以 onResume 为准（老的 `setUserVisibleHint` 已废弃）；
+- 与 ViewPager2 搭配用 `FragmentStateAdapter`：非当前页只到 STARTED、仅当前页 RESUMED（默认行为即"只 resume 当前页"，无需传参——`BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT` 是旧的 `FragmentPagerAdapter` 的常量）；可见性以 onResume 为准（老的 `setUserVisibleHint` 已废弃）；
 - 结果通信用 **Fragment Result API**（`setFragmentResult`/`setFragmentResultListener`），替代被废弃的 `onActivityResult` 转发与接口回调（A 层）；
 - `viewLifecycleOwner` vs `this`：观察 LiveData/Flow 时用前者，防止重复订阅与 View 泄漏。↔ 通用题"Fragment 生命周期"。
 

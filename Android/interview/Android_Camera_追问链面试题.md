@@ -36,7 +36,7 @@
 
 **追问 2：如果此时微信视频正在用相机，会发生什么？** ★★
 
-→ 走优先级驱逐：CameraService 的 ClientManager 比较两个 client 的（state, score）——你前台新 client 分数高，旧 client 被断开收 `onDisconnected`；反之若你是后台打开，会收到 `onError(ERROR_CAMERA_IN_USE)` 或直接被拒。（答断点：只说"被抢占"，说不出谁踢谁的规则。）
+→ 走优先级驱逐：CameraService 的 ClientManager 比较两个 client 的（score, state）——score 就是 oom_adj、**越小优先级越高**，你前台新 client 分数低，旧 client 被断开收 `onDisconnected`；反之若你是后台打开，uid 不活跃会被直接拒绝（`ERROR_CAMERA_DISABLED`），同设备被占则 `onError(ERROR_CAMERA_IN_USE)`。（答断点：只说"被抢占"，说不出谁踢谁的规则；或把"前台分数高"说反。）
 
 **追问 3：onDisconnected 之后你怎么办？** ★★
 

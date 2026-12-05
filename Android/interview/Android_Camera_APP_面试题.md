@@ -347,7 +347,7 @@ Android 10 引入的优化（需 HAL 支持）：把缓冲管理职责部分交�
 
 ### Q42. 相机被"抢占"是怎么回事？框架的优先级驱逐机制？ ★★★
 
-CameraService 维护 client 优先级体系：每个 client 有 `ClientPriority`（score + state），score 来源是 UidPolicy（监听 proc 状态）与 ProcessInfoService 的 oom score 实时刷新——前台 APP 分数高。新 client open 时若资源冲突，`ClientManager` 会驱逐低优先级 client：旧 client 收到 `onDisconnected`（对应 ICameraDeviceCallbacks 的断开回调），必须释放。这就是"微信视频时打开自家相机 APP 被拒/被踢"的机制。
+CameraService 维护 client 优先级体系：每个 client 有 `ClientPriority`（score + state），score 就是 **oom_adj（数值越小优先级越高——前台 app 分数低而不是高）**，由 ProcessInfoService 在每次 open 时批量实时刷新；UidPolicy 负责前后台准入（后台 uid 直接拒绝）。新 client open 时若资源冲突，`ClientManager` 的 `wouldEvictLocked` 比较 score/state：新 client 优先级更高 → 旧 client 先收 `onDeviceError(ERROR_CAMERA_DISCONNECTED)`（即 `onDisconnected`）再被 `disconnect()`；新 client 优先级不足 → open 直接失败 `CAMERA_IN_USE`。这就是"微信视频时打开自家相机 APP 被拒/被踢"的机制。注意**是否在录像不影响优先级**（没有按业务状态的规则）。
 
 ### Q43. createCaptureSession 在框架侧做了什么？ ★★★
 
@@ -367,7 +367,7 @@ cameraserver 用 in-flight map 按 `frameNumber` 匹配请求与结果。**parti
 * **错误分类**：设备级错误（disconnect，需重开）、单帧错误（dropped buffer/result，可跳过）、缓冲错误（重新 queue）；HAL 错误经映射转成 APP 的 `onCaptureFailed`/`onError`；
 * **flush()**：丢弃全部待处理请求，用于急停、切会话；
 * **provider 死亡**：死亡监听触发，链路逐级断开通知 APP；
-* **CameraServiceWatchdog**：定期探测 HAL 是否卡死，卡死则杀掉 provider 进程让其重启自愈；
+* **CameraServiceWatchdog**：监控 cameraserver 内的慢 HAL 调用（目前包裹 flush 与 close），约 65s 无响应即 **abort 整个 cameraserver 进程**由系统重启自愈（可选同时向 provider 发 SIGABRT）——不是"只杀 provider"；
 * 请求/结果元数据 IPC 用 **FMQ（快速消息队列）** 降低 Binder 开销。
 
 ***

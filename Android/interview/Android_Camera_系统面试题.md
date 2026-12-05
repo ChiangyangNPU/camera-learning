@@ -24,7 +24,7 @@ init 解析 `cameraserver.rc` 启动 `main_cameraserver.cpp`：进程先初始�
 
 ### Q3. CameraService 的 client 优先级具体怎么算？什么情况下会驱逐？ ★★★
 
-每个 client 有 `ClientPriority`（score + state）。score 来源：UidPolicy 监听 UID 的 proc 状态（前台/后台/空闲）+ ProcessInfoService 的 oom adj 实时刷新；state 区分 ACTIVE（正在处理请求/录制）与 IDLE。驱逐发生在新 open 与资源冲突时：`ClientManager` 按 (state, score, clientId) 排序，低优先级 client 被调 `disconnect` 并回调 `onDisconnected`。典型规则：前台 ACTIVE > 前台 IDLE > 可见 > 后台；同分先到先得。追问常考点：**录制中的 client state 是 ACTIVE，比同为前台的预览 client 更不容易被踢**。
+每个 client 有 `ClientPriority` = **score（即 oom_adj，数值越小优先级越高）+ state（proc state）+ isVendorClient 标记**（`ClientManager.h:63`，源码链路文档 2.4）。score 的两个来源：`ProcessInfoService` 在每次 open 时对所有活跃 client 的 pid 批量查询实时 oom adj（`handleEvictionsLocked` → `updatePriorities`，保证用的是实时值）；`UidPolicy` 订阅 UID 的 GONE/IDLE/ACTIVE/PROCSTATE/PROC_OOM_ADJ 事件，负责**准入**（后台 uid 直接 `ERROR_DISABLED`）与监控。比较规则（`ClientManager.h:107-113`）：先比 score，相同再比 state——**不存在"录制中/预览中"这种按业务状态的区分**，是否在录像对优先级没有影响。驱逐发生在新 open 与资源冲突时：`wouldEvictLocked` 判定同相机或互斥相机集合的冲突 client，若新 client 优先级更高则旧 client 进驱逐列表——先 `notifyError(ERROR_CAMERA_DISCONNECTED)`，再在锁外 `disconnect()`；若新 client 自己优先级不足，则直接返回 `ERROR_CAMERA_IN_USE`（同设备被占）或 `ERROR_MAX_CAMERAS_IN_USE`（总 cost 超限）。追问常考点：**同 pid 重复打开同一设备是"新开替换旧开"（MRU wins）**；app 可经 SystemApi `oomScoreOffset`（必须 ≥ 0，只能降不能升）主动降低自己的仲裁优先级。
 
 ### Q4. setTorchMode 为什么不需要 openCamera？它的链路和普通 client 有何不同？ ★★★
 
@@ -36,7 +36,7 @@ Binder 每次事务把 parcel 数据从调用方拷贝到内核再到目标进�
 
 ### Q6. CameraServiceWatchdog 解决什么问题？怎么实现？ ★★★
 
-HAL 调用可能因 vendor 实现缺陷卡死（如 configureStreams 永不返回），把 CameraService 主线程拖死。Watchdog 以看门狗线程定期探测：CameraService 的关键路径（monitor 回调注册）在执行 HAL 调用前"喂狗"，超时未喂则认为卡死，`killProcess` 自杀——cameraserver 由 init 自动重启并重新绑定 provider，实现服务级自愈。APP 侧表现是相机短暂不可用后恢复。追问：provider 进程另有独立的 binding 崩溃检测（death recipient），两级自愈对象不同。
+HAL 调用可能因 vendor 实现缺陷卡死（如 flush/close 永不返回），把 cameraserver 的对应线程拖死。Watchdog 的实现（源码链路文档 4.4）：每台设备在 `initializeCommonLocked` 时创建；用 `WATCH` 宏包裹被监控的慢调用（目前只有 **flush 与 close** 两处），threadLoop 每 100ms 给该线程的 cycle +1，连续约 650 个周期（**约 65s**）未结束即 `android_set_abort_message` + **`abort()` 整个 cameraserver 进程**（受 flag 控制可选地对 provider pid 发 SIGABRT）——由系统重启服务、重新枚举 provider，实现服务级自愈。APP 侧表现是相机短暂不可用后恢复。开关：`cmd media.camera set-watchdog [0/1]`。追问：它与 in-flight 超时告警（`checkInflightMapLengthLocked`，>5s 且帧数超阈值）互补——后者只打 warning 不强杀；provider 进程崩溃则走另一条路（`AIBinder_linkToDeath` → `removeProvider` → 设备 NOT_PRESENT → client `onDisconnected`），两级自愈对象不同。
 
 ### Q7. main 分支的 libcameraservice 如何同时支持 AIDL 和 HIDL provider？ ★★★
 

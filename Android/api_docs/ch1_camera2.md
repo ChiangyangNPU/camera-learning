@@ -54,7 +54,7 @@ CameraManager                   CameraDevice                   CameraCharacteris
 | `void setTorchMode(String cameraId, boolean enabled)` | 不打开相机的情况下开关闪光灯 | 不会使设备进入"被占用"状态；需 `FLASHLIGHT` 特性 |
 | `void registerAvailabilityCallback(AvailabilityCallback, Handler)` | 监听相机可用/不可用（被别的客户端占用） | 注册时立即回调一次当前状态；有 `Executor` 重载（API 28+） |
 | `void registerTorchCallback(TorchCallback, Handler)` | 监听手电筒开关状态 | 同样注册即回调当前状态 |
-| `CameraExtensionCharacteristics getCameraExtensionCharacteristics(String cameraId)` | 查询设备厂商扩展（HDR、夜景、美颜等） | API 33+；与 `CameraDevice.createExtensionSession()` 配套 |
+| `CameraExtensionCharacteristics getCameraExtensionCharacteristics(String cameraId)` | 查询设备厂商扩展（HDR、夜景、美颜等） | API 31+（Android 12 引入）；与 `CameraDevice.createExtensionSession()` 配套 |
 | `Set<String> getConcurrentCameraIds()` | 查询可保证并发打开的相机组合 | API 30+；多摄同开（如双预览）前先查 |
 | `boolean isConcurrentSessionConfigurationSupported(Map<...>)` | 判断多相机并发会话配置是否支持 | API 30+ |
 | `void turnOnTorchWithStrengthLevel(String, int)` / `int getTorchStrengthLevel(String)` | 调节手电筒亮度档位 | API 33+ |
@@ -138,7 +138,7 @@ CameraManager                   CameraDevice                   CameraCharacteris
 | `void createCaptureSession(List<Surface>, StateCallback, Handler)` | 旧版建会话 | **API 30 起废弃**，功能是新版子集，仅老代码兼容用 |
 | `void createConstrainedHighSpeedCaptureSession(...)` | 创建高帧率（慢动作/高速录像）会话 | API 30 起废弃，改用 `SessionConfiguration` + `SESSION_HIGH_SPEED`，返回 `CameraConstrainedHighSpeedCaptureSession` |
 | `void createReprocessableCaptureSession(InputConfiguration, ...)` | 创建可 reprocess 的会话 | API 30 起废弃；新版用 `SessionConfiguration.setInputConfiguration()`，须先 `createReprocessCaptureRequest()` |
-| `void createExtensionSession(ExtensionSessionConfiguration)` | 创建厂商扩展会话（HDR/夜景/_bokeh 等） | API 33+；输出仍走 Surface，能力查询走 `CameraExtensionCharacteristics` |
+| `void createExtensionSession(ExtensionSessionConfiguration)` | 创建厂商扩展会话（HDR/夜景/bokeh 等） | API 31+（Android 12 引入）；输出仍走 Surface，能力查询走 `CameraExtensionCharacteristics` |
 | `CaptureRequest.Builder createReprocessCaptureRequest(TotalCaptureResult)` | 基于某帧的结果创建 reprocess 请求 | 只能提交给 reprocessable 会话；典型用于 ZSL 二次处理 |
 | `void close()` | 尽快断开相机 | 幂等；会话会被关闭、未完成请求被丢弃；务必在 onClosed 后才算彻底释放 |
 
@@ -161,7 +161,7 @@ CameraManager                   CameraDevice                   CameraCharacteris
 
 **职责**：表示一个**已配置好的捕获会话**——相机流水线到一组目标 `Surface` 的绑定。所有 `capture` / `setRepeatingRequest` 都通过它提交；一个会话在其被新会话取代或设备关闭前一直有效。
 
-**协作关系**：由 `CameraDevice.createCaptureSession()` 异步创建（配置耗时可达数百毫秒，成功回调 `StateCallback.onConfigured`，失败回调 `onConfigureFailed`）。请求对象来自 `CaptureRequest.Builder`，其 `addTarget()` 的 Surface 必须是**建会话时登记过的子集**。子类：`CameraConstrainedHighSpeedCaptureSession`（高速录像）、`CameraOfflineSession`（离线模式，API 33+）。已知子类之外的扩展由 `CameraExtensionSession`（API 33）承担厂商扩展处理。
+**协作关系**：由 `CameraDevice.createCaptureSession()` 异步创建（配置耗时可达数百毫秒，成功回调 `StateCallback.onConfigured`，失败回调 `onConfigureFailed`）。请求对象来自 `CaptureRequest.Builder`，其 `addTarget()` 的 Surface 必须是**建会话时登记过的子集**。子类：`CameraConstrainedHighSpeedCaptureSession`（高速录像）、`CameraOfflineSession`（离线会话，API 30；经 `CameraCaptureSession.switchToOffline()` 产生，详见《Android_Camera_OfflineSession文档》）。已知子类之外的扩展由 `CameraExtensionSession`（API 31）承担厂商扩展处理。
 
 **重要语义**：
 - 会话是昂贵资源：建会话要重建相机内部 pipeline 并分配 buffer；切换会话前最好先 `abortCaptures()`。

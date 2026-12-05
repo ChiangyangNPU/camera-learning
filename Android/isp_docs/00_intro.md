@@ -16,7 +16,7 @@
 |---|---|---|
 | 第 1 章 Sensor 成像基础 | CMOS 原理、Bayer/CFA、曝光模型与快门、PDAF 像素与数据通路、V4L2 subdev/ media-controller、QCOM CAMSS 驱动、ANDROID_SENSOR_* 元数据 | 以 A 层为主 |
 | 第 2 章 ISP 管线与图像处理算法 | ISP 全景管线（BLS→LSC→去马赛克→降噪→AWB/CCM→Gamma→锐化→CSC）、统计模块与 ANDROID_STATISTICS_*、rkisp1 实例、libcamera IPA 框架、tuning 概念 | A 层骨架 + B 层原理 |
-| 第 3 章 3A 算法深入 | AE/AWB/AF 的算法原理与 libcamera 开源实现逐函数分析（agc 两段式收敛、AWB 统计域还原、ipu3 AF 爬山）、Android 3A 控制接口回顾、厂商 3A 与开源差距 | A 层源码 + B 层原理 |
+| 第 3 章 3A 算法深入 | AE/AWB/AF 的算法原理与 libcamera 开源实现逐函数分析（agc 两段式收敛、AWB 统计域还原与 Bayes 色温估计、ipu3 AF 爬山、闪光灯 precapture、多摄 3A 同步）、Android 3A 控制接口回顾、厂商 3A 与开源差距 | A 层源码 + B 层原理 |
 | 第 4 章 平台 HAL：高通与 MTK | CAMX/Chi-CDK 架构（CHI 层/Node 图/Topology XML/Spectra 硬件块/Chromatix）、MTK mtkcam 与 P1、两平台对比、平台 HAL 学习方法 | 4.2 以 Qualcomm 官方文档为 A 层，4.3 多为 C 层多源印证 |
 
 ## 与前三份文档的关系

@@ -46,12 +46,12 @@ pm.addThermalStatusListener(mainExecutor) { status ->
 ### 7.2.2 预测式降级：getThermalHeadroom（API 30+）
 
 ```kotlin
-// 录像中每 30s 轮询：预测 30s 后的热余量
+// 录像中每 30s 轮询：预测 30s 后的热状态
 val headroom = pm.getThermalHeadroom(30)
-if (headroom > 0.85f) degrade(DegradeLevel.LIGHT)   // 还没到 MODERATE 就提前动作
+if (headroom > 0.85f) degrade(DegradeLevel.LIGHT)   // 越接近 1.0 越热：还没到 MODERATE 就提前动作
 ```
 
-`headroom` 返回预测的热余量（0~1+，越小越热）。**预测式降级**的价值：等 `SEVERE` 回调再动作，降频已经发生（掉帧已被用户看见）；headroom 让你在到达之前降码率——"主动降一点"远好于"被动掉帧"。相机长录场景用**状态回调 + headroom 双信号**。
+`headroom` 返回对热节流的**接近程度**（float，通常 0~1+）：**越接近 0 余量越大，越接近 1.0 越热，1.0 即达到严重节流（SEVERE）阈值**——官方 Thermal API 指南的例子：`getThermalHeadroom(30)` 返回 0.8 表示 30 秒后距严重节流还差 0.2。不支持的设备可能返回 `NaN` 或定值，接入前先验证。**预测式降级**的价值：等 `SEVERE` 回调再动作，降频已经发生（掉帧已被用户看见）；headroom 让你在到达之前降码率——"主动降一点"远好于"被动掉帧"。相机长录场景用**状态回调 + headroom 双信号**。
 
 ### 7.2.3 一个重要认知
 
@@ -63,7 +63,7 @@ if (headroom > 0.85f) degrade(DegradeLevel.LIGHT)   // 还没到 MODERATE 就提
 
 | 信号（示例阈值） | 动作（叠加执行） |
 |---|---|
-| headroom > 0.85 或 LIGHT | ML 降频（每 3→5 帧）、滤镜减 pass |
+| headroom > 0.85（接近严重节流）或状态 LIGHT | ML 降频（每 3→5 帧）、滤镜减 pass |
 | MODERATE | 预览降帧率（60→30）、关实时滤镜 |
 | SEVERE | 降预览分辨率、禁高帧率档、录像降码率 |
 | CRITICAL+ | 强提示用户、限制录像时长、引导停止使用 |
@@ -73,11 +73,11 @@ if (headroom > 0.85f) degrade(DegradeLevel.LIGHT)   // 还没到 MODERATE 就提
 温度在阈值附近波动时，单阈值策略会反复降级/恢复——画质"闪烁"比稳定的低画质更糟。设计：
 
 ```
-降级阈值：headroom < 0.85 → 降到 LIGHT
-恢复阈值：headroom > 0.95 且持续 60s → 升回（阈值更宽松 + 时间确认）
+降级阈值：headroom > 0.85（接近严重节流）→ 降到 LIGHT
+恢复阈值：headroom < 0.75 且持续 60s → 升回（明显凉下来 + 时间确认）
 ```
 
-即**降级容易、恢复谨慎**（升回条件 = 降级条件 + 迟滞区间 + 持续时间）。恢复还要逐级（HEAVY→MEDIUM→LIGHT），不一步跳回全量。
+即**降级容易、恢复谨慎**：恢复阈值比降级阈值更远离 1.0（迟滞区间 0.75~0.85，落在这段内维持现状不动作），再加持续时间确认。恢复还要逐级（HEAVY→MEDIUM→LIGHT），不一步跳回全量。
 
 ### 7.3.3 降级事件入指标
 

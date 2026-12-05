@@ -340,7 +340,7 @@ CI 上跑脚本化用例（Q31），对每个提交/每日报对比基线：首�
 官方公开接口（替代"读温度传感器猜档位"）：
 
 - `PowerManager.addThermalStatusListener(executor, listener)`（API 29+）：热状态回调，档位 `THERMAL_STATUS_NONE → LIGHT → MODERATE → SEVERE → CRITICAL → EMERGENCY → SHUTDOWN`；
-- `PowerManager.getThermalHeadroom(forecastSeconds)`（API 30+）：预测"forecastSeconds 秒后"的热余量（0~1+），可提前降级而不是等 SEVERE 才反应——相机长录场景用"预测值 + 状态回调"双信号；
+- `PowerManager.getThermalHeadroom(forecastSeconds)`（API 30+）：预测"forecastSeconds 秒后"对严重节流的**接近程度**（float，通常 0~1+；**越接近 1.0 越热，1.0 = SEVERE 阈值；越接近 0 余量越大**——注意方向与"余量"的直觉相反），可提前降级而不是等 SEVERE 才反应——相机长录场景用"预测值 + 状态回调"双信号；不支持的设备可能返回 `NaN`；
 - 接入模式：状态变化映射到 Q27 的降级矩阵（LIGHT 降帧率 → MODERATE 关滤镜 → SEVERE 降分辨率/禁录像），恢复用滞回（降一档容易、升一档谨慎）；
 - 注意：档位由系统按整机状态判定，相机不一定是最热源——降级了相机还热，要反馈系统侧（其它 App/充电）。
 

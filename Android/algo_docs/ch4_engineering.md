@@ -26,7 +26,7 @@
 |---|---|---|
 | 单摄帧时序 | `SensorTimestamp`（ns，单调时钟，`SENSOR_INFO_TIMESTAMP_SOURCE` 决定基准） | 同一请求多流同时间戳；跨请求单调 |
 | 多摄同步 | `LOGICAL_MULTI_CAMERA` + `SYNC_MAX_LATENCY`（PER_FRAME_CONTROL/AT_ONCE） | 物理流可漂移；融合前按时间戳配对 |
-| 深度与彩色 | 深度帧 PTS 与视频 PTS 独立 | 最近邻配对 + 标定（`AVCameraCalibrationData` 对应 Android 的 calibration 元数据） |
+| 深度与彩色 | 深度帧 PTS 与视频 PTS 独立 | 最近邻配对 + 标定（Android 的深度标定元数据，如 `LENS_INTRINSIC_CALIBRATION`/`LENS_DISTORTION`/`LENS_POSE_TRANSLATION`；对照 iOS 的 `AVCameraCalibrationData`） |
 | 音视频同步 | 视频/音频 sample PTS 同一时间基准 | 录制 muxer 前对齐；丢帧策略要一致 |
 | 算法与显示 | 预览帧与 GL 渲染帧的时间差 | 不要给算法加 >1 帧的额外延迟 |
 

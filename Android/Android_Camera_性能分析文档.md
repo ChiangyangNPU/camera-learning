@@ -424,7 +424,7 @@ if (!hasCameraPermission()) { showDeniedUi(); return }          // 同步判断�
 
 ### 3.2.2 提前枚举与缓存
 
-`getCameraIdList`/`getCameraCharacteristics` 是 Binder 调用，首次访问还要在 `CameraManagerGlobal` 建 listener 快照（第《源码链路文档》第 1 章）。启动页后台线程预热并缓存：
+`getCameraIdList`/`getCameraCharacteristics` 是 Binder 调用，首次访问还要在 `CameraManagerGlobal` 建 listener 快照（《源码链路文档》第 1 章）。启动页后台线程预热并缓存：
 
 ```kotlin
 // Application/启动页，后台线程
@@ -514,7 +514,7 @@ class CameraViewModel : ViewModel() {
 - **provider 冷启动**：App 层无法消除，只能降低触发频率（热启动复用）+ 平台协作（OEM 保活/预热策略）+ 产品掩盖（启动动画）+ 监控 p95。系统侧重启后 provider 常驻与否取决于厂商实现（B/C 层）；
 - **Baseline Profile**（A 层，[官方文档](https://developer.android.com/topic/performance/baselineprofiles)）：把关键路径预编译为机器码，官方口径冷启动最高 ~30% 收益。相机 App 的关键路径非常固定（启动→openCamera 回调→建会话→首帧回调），是 Baseline Profile 的理想对象；生成器 `profileBlock` 应覆盖：启动 Activity、openCamera 回调链、会话创建、首帧处理（实操全流程见《Android_通用面试题》Q41：`generateBaselineProfile` 任务、profileinstaller、1.5MB 上限、混淆后重新生成）；
 - **通用启动优化**（A 层 [App Startup](https://developer.android.com/topic/performance/app-startup)）：Application 三方 SDK 异步化/懒加载、App Startup 库统一初始化器（依赖显式化）、启动期开 StrictMode 抓主线程 IO、`reportFullyDrawn()` 帮系统度量；
-- **Profile guided 的系统编译**：线上用户的 Cloud Profile 也会逐步优化热点（第《通用面试题》Q62），实验室对比时注意编译状态一致（Macrobenchmark 的 `CompilationMode.Partial()`）。
+- **Profile guided 的系统编译**：线上用户的 Cloud Profile 也会逐步优化热点（《通用面试题》Q66），实验室对比时注意编译状态一致（Macrobenchmark 的 `CompilationMode.Partial()`）。
 
 ## 3.4 验收与防退化
 
@@ -613,7 +613,7 @@ CameraX 的 `PreviewView` 默认 PERFORMANCE 模式（内部优先 SurfaceView +
 - **多 pass 用 FBO ping-pong**：pass 间不回读 CPU；每个 pass 只读写一次纹理；
 - **丢旧帧**：处理链入口"只保留最新帧"（队列深度=1），处理不过来直接丢——**绝不排队**（排队 = 延迟累积 + 更卡）；
 - **ML 降频**：人脸/分割网络每 N 帧推理一次，帧间用光流/关键点插值或直接复用 mask（边界做时间平滑防抖动）；
-- **YUV→RGB 免费**：OES 外部纹理采样时 GPU 自动完成（第《算法集成文档》），不要自己 CPU 转。
+- **YUV→RGB 免费**：OES 外部纹理采样时 GPU 自动完成（《算法集成文档》第 2 章），不要自己 CPU 转。
 
 ### 4.5.2 一个 pass 预算的算例（B 层示意）
 
@@ -918,7 +918,7 @@ done
 - 预览走 **PRIV 直通**（不落 YUV、不经 App 手）——省的是整条最大流的 App 侧带宽；
 - 不用的流**及时移除**（重建会话）而不是"配着不用"——配着的流就占带宽与缓冲；
 - 组合上线前用 `isStreamCombinationSupported`（API 29+）/ `isSessionConfigurationSupported`（API 28+）预检——HAL 拒绝的组合本身就是带宽/资源超限的信号（A 层）；
-- 多摄并发（`getConcurrentCameraIds`）的带宽更是翻倍计算，按官方保证组合走（第《学习文档》）。
+- 多摄并发（`getConcurrentCameraIds`）的带宽更是翻倍计算，按官方保证组合走（《学习文档》第 5 章并发流式传输）。
 
 ## 6.5 内存预算实践
 
@@ -978,12 +978,12 @@ pm.addThermalStatusListener(mainExecutor) { status ->
 ### 7.2.2 预测式降级：getThermalHeadroom（API 30+）
 
 ```kotlin
-// 录像中每 30s 轮询：预测 30s 后的热余量
+// 录像中每 30s 轮询：预测 30s 后的热状态
 val headroom = pm.getThermalHeadroom(30)
-if (headroom > 0.85f) degrade(DegradeLevel.LIGHT)   // 还没到 MODERATE 就提前动作
+if (headroom > 0.85f) degrade(DegradeLevel.LIGHT)   // 越接近 1.0 越热：还没到 MODERATE 就提前动作
 ```
 
-`headroom` 返回预测的热余量（0~1+，越小越热）。**预测式降级**的价值：等 `SEVERE` 回调再动作，降频已经发生（掉帧已被用户看见）；headroom 让你在到达之前降码率——"主动降一点"远好于"被动掉帧"。相机长录场景用**状态回调 + headroom 双信号**。
+`headroom` 返回对热节流的**接近程度**（float，通常 0~1+）：**越接近 0 余量越大，越接近 1.0 越热，1.0 即达到严重节流（SEVERE）阈值**——官方 Thermal API 指南的例子：`getThermalHeadroom(30)` 返回 0.8 表示 30 秒后距严重节流还差 0.2。不支持的设备可能返回 `NaN` 或定值，接入前先验证。**预测式降级**的价值：等 `SEVERE` 回调再动作，降频已经发生（掉帧已被用户看见）；headroom 让你在到达之前降码率——"主动降一点"远好于"被动掉帧"。相机长录场景用**状态回调 + headroom 双信号**。
 
 ### 7.2.3 一个重要认知
 
@@ -995,7 +995,7 @@ if (headroom > 0.85f) degrade(DegradeLevel.LIGHT)   // 还没到 MODERATE 就提
 
 | 信号（示例阈值） | 动作（叠加执行） |
 |---|---|
-| headroom > 0.85 或 LIGHT | ML 降频（每 3→5 帧）、滤镜减 pass |
+| headroom > 0.85（接近严重节流）或状态 LIGHT | ML 降频（每 3→5 帧）、滤镜减 pass |
 | MODERATE | 预览降帧率（60→30）、关实时滤镜 |
 | SEVERE | 降预览分辨率、禁高帧率档、录像降码率 |
 | CRITICAL+ | 强提示用户、限制录像时长、引导停止使用 |
@@ -1005,11 +1005,11 @@ if (headroom > 0.85f) degrade(DegradeLevel.LIGHT)   // 还没到 MODERATE 就提
 温度在阈值附近波动时，单阈值策略会反复降级/恢复——画质"闪烁"比稳定的低画质更糟。设计：
 
 ```
-降级阈值：headroom < 0.85 → 降到 LIGHT
-恢复阈值：headroom > 0.95 且持续 60s → 升回（阈值更宽松 + 时间确认）
+降级阈值：headroom > 0.85（接近严重节流）→ 降到 LIGHT
+恢复阈值：headroom < 0.75 且持续 60s → 升回（明显凉下来 + 时间确认）
 ```
 
-即**降级容易、恢复谨慎**（升回条件 = 降级条件 + 迟滞区间 + 持续时间）。恢复还要逐级（HEAVY→MEDIUM→LIGHT），不一步跳回全量。
+即**降级容易、恢复谨慎**：恢复阈值比降级阈值更远离 1.0（迟滞区间 0.75~0.85，落在这段内维持现状不动作），再加持续时间确认。恢复还要逐级（HEAVY→MEDIUM→LIGHT），不一步跳回全量。
 
 ### 7.3.3 降级事件入指标
 

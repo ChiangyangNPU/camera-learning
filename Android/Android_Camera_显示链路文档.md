@@ -329,6 +329,7 @@ sequenceDiagram
     participant Sensor as Sensor/ISP
     participant HAL as 相机 HAL
     participant BQ as SurfaceView 的<br/>BufferQueue
+    participant BBQ as BLASTBufferQueue<br/>（App 侧消费者代理）
     participant SF as SurfaceFlinger/HWC
     participant Disp as Display
 
@@ -336,15 +337,17 @@ sequenceDiagram
     HAL->>BQ: dequeueBuffer（等 release fence）
     Sensor->>HAL: 出帧 → ISP 处理 → 写入缓冲
     HAL->>BQ: queueBuffer（附 acquire fence = HAL 写完）
-    BQ->>SF: buffer 经 Transaction 提交为 Layer 内容
-    SF->>SF: 收集 Layer → HWC 判定 overlay/CLIENT
+    BQ-->>BBQ: onFrameAvailable()
+    BBQ->>BQ: acquireNextBufferLocked()
+    BBQ->>SF: Transaction.setBuffer（one-way binder，mApplyToken）
+    SF->>SF: 下个 vsync latch → 收集 Layer → HWC 判定 overlay/CLIENT
     SF->>Disp: vsync 到点 → HWC 直通送显（含 pre-rotation transform）
-    Disp->>SF: 显示完成 → release fence 回流
-    SF->>BQ: 归还缓冲（releaseBufferCallback 闭环）
-    BQ->>HAL: 槽位回到 FREE，可 dequeue 下一帧
+    SF-->>BBQ: transactionCommittedCallback(latchTime, presentFence)
+    BBQ->>BQ: releaseBufferCallback → 缓冲回 FREE
+    BQ-->>HAL: 槽位回到 FREE，可 dequeue 下一帧
 ```
 
-特征：**全程无 CPU/GPU 拷贝、无 App 渲染参与**；时延下限 = sensor/ISP 流水线深度 + 1~2 个 vsync（《源码链路文档》5.2.4 有全链时序与 5.4.3 有相位账）。
+特征：**全程无 CPU/GPU 拷贝、无 App 渲染参与**——注意 App 进程里的 BLASTBufferQueue 只是"消费者代理"，它用 one-way 事务转发缓冲、不触碰像素（源码级逐成员分析见《源码链路文档》5.2.2/5.2.4）；时延下限 = sensor/ISP 流水线深度 + 1~2 个 vsync（相位账见《源码链路文档》5.4.3）。
 
 ## 5.2 路径 B：GL 中转（HAL → SurfaceTexture → GL → 窗口 → SF）
 

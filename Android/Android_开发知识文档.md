@@ -96,7 +96,7 @@
 
 - 生命周期比 Activity 多 `onAttach/onCreateView/onViewCreated/onDestroyView`；**View 销毁（onDestroyView）与 Fragment 实例销毁（onDestroy）分离**是泄漏高发点：View 绑定的协程/观察者必须在 onDestroyView 取消（B 层）；
 - 管理：FragmentManager + BackStack；事务写法 `supportFragmentManager.commit { replace... addToBackStack... }`；
-- 与 ViewPager2 搭配用 `FragmentStateAdapter`，构造传 `BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT`——可见性以 onResume 为准（老的 `setUserVisibleHint` 已废弃）；
+- 与 ViewPager2 搭配用 `FragmentStateAdapter`：非当前页只到 STARTED、仅当前页 RESUMED（默认行为即"只 resume 当前页"，无需传参——`BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT` 是旧的 `FragmentPagerAdapter` 的常量）；可见性以 onResume 为准（老的 `setUserVisibleHint` 已废弃）；
 - 结果通信用 **Fragment Result API**（`setFragmentResult`/`setFragmentResultListener`），替代被废弃的 `onActivityResult` 转发与接口回调（A 层）；
 - `viewLifecycleOwner` vs `this`：观察 LiveData/Flow 时用前者，防止重复订阅与 View 泄漏。↔ 通用题"Fragment 生命周期"。
 
@@ -362,9 +362,9 @@ draw 过程七步（View.draw 源码顺序）：绘制背景 → 保存图层（
 
 | API | 触发 | 是否重测重排 |
 |---|---|---|
-| invalidate | 仅重绘（draw） | 否 |
-| requestLayout | measure + layout + draw | 是 |
-| postInvalidate | 非线程安全的 invalidate（可子线程） | 否 |
+| invalidate | 仅重绘（draw）；**必须在主线程**调用 | 否 |
+| requestLayout | measure + layout + draw；必须在主线程 | 是 |
+| postInvalidate | 线程安全版 invalidate：可在**子线程**调用（内部 post 到主线程） | 否 |
 
 ## 4.4 事件分发（面试核心）
 
@@ -388,7 +388,7 @@ draw 过程七步（View.draw 源码顺序）：绘制背景 → 保存图层（
 规则3：onTouch(listener) 优先于 onTouchEvent；onClick 在 UP 中触发
 ```
 
-滑动冲突两法（↔ 通用题 Q23）：
+滑动冲突两法（↔ 通用题 Q18）：
 
 - **外部拦截法**（推荐）：父容器 onInterceptTouchEvent 里按方向/位移规则决定拦截——代码集中在父，逻辑清晰；
 - **内部拦截法**：子 View 在 dispatch 里调 `parent.requestDisallowInterceptTouchEvent(true)` 争抢，配合父的规则——适合子 View 需要自主决定的场景。

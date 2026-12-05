@@ -132,7 +132,7 @@ done
 - 预览走 **PRIV 直通**（不落 YUV、不经 App 手）——省的是整条最大流的 App 侧带宽；
 - 不用的流**及时移除**（重建会话）而不是"配着不用"——配着的流就占带宽与缓冲；
 - 组合上线前用 `isStreamCombinationSupported`（API 29+）/ `isSessionConfigurationSupported`（API 28+）预检——HAL 拒绝的组合本身就是带宽/资源超限的信号（A 层）；
-- 多摄并发（`getConcurrentCameraIds`）的带宽更是翻倍计算，按官方保证组合走（第《学习文档》）。
+- 多摄并发（`getConcurrentCameraIds`）的带宽更是翻倍计算，按官方保证组合走（《学习文档》第 5 章并发流式传输）。
 
 ## 6.5 内存预算实践
 
