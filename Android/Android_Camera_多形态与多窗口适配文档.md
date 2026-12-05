@@ -1,4 +1,4 @@
-# Android Camera 大屏 / 折叠屏 / 多窗口适配文档（自适应、方向、相机资源竞争）
+# Android Camera 多形态与多窗口适配文档（大屏 / 折叠屏 / 平板 / 自适应 / 方向 / 相机资源竞争）
 
 > 本文面向相机 App 与相机系统开发，讲清三件事：**为什么**相机应用必须做自适应（Android 16/17 的行为变更把"锁方向/锁比例"的路堵死）、**怎么算**折叠屏与多窗口下的方向、**怎么抢/让**相机资源。
 >
@@ -9,8 +9,8 @@
 | 章节 | 内容 |
 |---|---|
 | 第 1 章 为什么相机 App 必须重做自适应 | 设备形态与窗口模型、Android 16/17 强制变更、对相机 App 的具体影响 |
-| 第 2 章 折叠屏的物理事实与 API | 内/外屏与铰链、`INFO_DEVICE_STATE_SENSOR_ORIENTATION_MAP`、Jetpack WindowManager 的 `FoldingFeature`、方向计算、半折叠（桌面）模式 |
-| 第 3 章 多窗口、多实例与资源竞争 | 多窗口生命周期、多 resume、相机访问优先级、PiP、窗口尺寸类别 |
+| 第 2 章 折叠屏的物理事实与 API | 内/外屏与铰链、`INFO_DEVICE_STATE_SENSOR_ORIENTATION_MAP`、Jetpack WindowManager 的 `FoldingFeature`、方向计算、半折叠（桌面）模式、**小折叠（翻盖式）与外屏（rear display，2.6）** |
+| 第 3 章 多窗口、多实例与资源竞争 | 多窗口生命周期、多 resume、相机访问优先级、PiP、窗口尺寸类别、**平板（Pad）适配（3.5）** |
 | 第 4 章 预览与取景器的自适应实现 | 取景比例策略、CameraX ViewPort/ScaleType/ImplementationMode、Compose 取景器、方向与坐标映射 |
 | 第 5 章 拍照/录像/分析的方向与尺寸 | 旋转元数据、分辨率与窗口匹配、折叠态切换时的会话策略 |
 | 第 6 章 适配检查清单与常见坑 | targetSdk 36/37 清单、折叠/多窗口测试矩阵、常见错误 |
@@ -168,6 +168,50 @@ lifecycleScope.launch {
 - 取景器可以铺满，但**人脸框/网格**等叠加层要在安全区内；
 - 半折叠桌面模式：铰链区域用 `FoldingFeature.bounds` 避让，别把快门压在铰链上。
 
+## 2.6 小折叠（翻盖式）与外屏（rear display）
+
+> 来源（A 层）：AOSP `core/java/android/hardware/devicestate/DeviceState.java`（系统 API）中的折叠/外屏属性；`FoldingFeature`/`WindowSizeClass` 见 2.3/3.1
+
+小折叠（clamshell / flip，上下折）与大折叠（book-style，左右折）的差别不在"能不能折"，而在**折叠后还剩什么**：
+
+| 维度 | 大折叠（book-style） | 小折叠（clamshell） |
+|---|---|---|
+| 折叠轴 | 垂直（左右折）为主 | 水平（上下折） |
+| 展开后 | 接近平板尺寸 | 接近普通直板手机 |
+| 折叠后可用屏幕 | 通常整机不可用/仅外屏（视机型） | **外屏（cover display）**，尺寸很小 |
+| 典型相机用法 | 半折叠桌面模式（上半取景/下半控制） | **外屏后摄自拍**、半折叠"握持式"拍摄 |
+
+### 2.6.1 外屏与 rear display mode（A 层，系统 API）
+
+AOSP 的 `DeviceState`（**系统 API**，普通应用不可直接读取/请求）定义了与外屏相关的状态属性：
+
+| 属性 | 含义 |
+|---|---|
+| `PROPERTY_FOLDABLE_DISPLAY_CONFIGURATION_OUTER_PRIMARY`（11） | 折叠设备的**外屏**当前是主显示区域（注意：不一定是 `Display.DEFAULT_DISPLAY`） |
+| `PROPERTY_FOLDABLE_DISPLAY_CONFIGURATION_INNER_PRIMARY`（12） | **内屏**当前是主显示区域 |
+| `PROPERTY_FEATURE_REAR_DISPLAY`（16） | **rear display mode**：当前活动显示面**朝向后摄同方向**——也就是"用外屏/后屏做后摄取景"（外屏自拍、被摄者预览） |
+| `PROPERTY_FEATURE_REAR_DISPLAY_OUTER_DEFAULT`（1001，`@hide`） | RDM v2 的形态：外屏为默认显示、内屏显示退出提示；官方注明"一般不要用，应依赖 `PROPERTY_FEATURE_REAR_DISPLAY`" |
+
+对第三方相机应用的现实边界（A/B 层）：
+- 进入/退出 rear display mode 由**系统设备状态服务**控制（`DeviceStateManager.requestState` 一类接口属系统 API、受权限保护），**普通应用不能自行把预览"投"到外屏**；
+- 外屏自拍取景通常由**系统相机 / OEM 相机**完成；第三方应用能做的是：折叠后窗口变成"极窄 + 小尺寸"时 UI 仍可用、方向正确、不崩溃，必要时引导用户用系统相机；
+- 不要把外屏当普通副屏用 `Presentation`/`ActivityOptions.setLaunchDisplayId` 去投屏——外屏是设备状态的一部分，不是面向普通应用的公共副显示。
+
+### 2.6.2 小折叠的方向与布局
+
+- **方向**：折叠态（`FOLDED`）下后摄相对外屏的角度通常与展开态不同 → 用 `INFO_DEVICE_STATE_SENSOR_ORIENTATION_MAP` 的 `FOLDED` 项刷新传感器方向（2.2），或交给 CameraX 自动旋转；
+- **窗口**：折叠后外屏窗口通常落在 **compact 宽度**（< 600dp），甚至更窄：只保留快门、变焦、前后摄切换等核心控件，隐藏次级设置；
+- **折叠/展开切换**：显示面切换可能导致 Activity 重建或移动到另一块显示——用 `ViewModel`/`SavedStateHandle` 保存拍摄参数，预览用快照占位避免黑块；
+- **半折叠握持**：小折叠半折叠约 90° 时，铰链是**水平**的（`FoldingFeature.Orientation.HORIZONTAL`）→ 按"上/下"分区：上半屏取景、下半屏大按钮/参数（与大折叠"桌面模式"同构，但握持方向相反，注意别把 UI 倒置）。
+
+### 2.6.3 小折叠适配清单
+
+- [ ] 折叠后（外屏/极窄窗口）UI 不溢出、核心拍摄路径可用；
+- [ ] 折叠/展开切换不导致相机被意外关闭或黑屏（按 lifecycle 而非 display id 管理相机）；
+- [ ] `FOLDED` 态照片/视频方向正确（方向映射 + `setTargetRotation`）；
+- [ ] 半折叠握持布局可用（上下分区、铰链避让）；
+- [ ] 外屏场景有明确策略：拉起系统相机 / 提示用户 / 只保证不崩，不假设外屏分辨率与比例。
+
 ---
 
 # 第 3 章 多窗口、多实例与资源竞争
@@ -227,6 +271,65 @@ B 层实践：
 | `SplitController.getInstance(context)` | 查询/控制分屏状态（`splitInfoList`、`setSplitAttributesCalculator`） |
 
 相机 App 用它的典型场景：大屏上"取景 + 参数面板/相册"分栏。注意相机预览在分栏里同样是"任意尺寸窗口"，第 4 章的取景策略仍然适用。
+
+## 3.5 平板（Pad）适配
+
+> 来源（A 层）：Android 16/17 大屏行为变更（见 1.2）、CDD 16 §7.11（MPC 仅定义给手持设备）、相机 HAL 测试页（外接相机要求）
+
+### 3.5.1 平板是"大屏强制自适应"的典型设备
+
+Android 16（targetSdk 36）起，sw ≥ 600dp 显示屏上方向/尺寸调整/宽高比限制被忽略、17（targetSdk 37）起不能停用——**平板（横竖屏、分屏、桌面窗口化）就是这条规则的主要目标**。平板的窗口宽度跨度很大：
+
+| 场景 | 典型宽度 | Material 3 窗口尺寸类别（B 层口径） |
+|---|---|---|
+| 手机竖屏 | < 600dp | compact |
+| 平板竖屏 / 分屏一半 | 600–839dp | medium |
+| 平板竖屏（大）/ 横屏分屏 | 840–1199dp | expanded |
+| 平板横屏 | 1200–1599dp | large（window 1.5 起有该断点） |
+| 大平板横屏 / 桌面窗口化全屏 | ≥ 1600dp | extra-large |
+
+做法：用 `WindowSizeClass`（`androidx.window.core.layout`，1.4 稳定；1.5 增加 large/extra-large 断点）在 **compact / medium / expanded** 之间切换布局，不要用"是否平板"的布尔判断。
+
+### 3.5.2 平板不参与 MPC（A 层）
+
+CDD 16 §7.11 明确：媒体性能等级（MPC）**只定义给手持设备**（`[C-1-2] 必须是手持设备实现`），且"仅为搭载版本 T、S 或 R 的手持设备所定义"。因此：
+
+- **不要**用 `Build.MEDIA_PERFORMANCE_CLASS` 判断平板的相机能力（它通常返回 0）；
+- 平板的相机/编码能力一律用 `CameraCharacteristics`/`CameraInfo` 逐项查询（分辨率、帧率、10-bit、HDR、扩展、并发）；
+- 厂商若在平板上做了"类 MPC"的宣传，也只是产品口径，不是 CDD 要求。
+
+### 3.5.3 相机 App 的平板布局
+
+| 项 | 做法（B 层） |
+|---|---|
+| 两栏布局 | 取景 + 控制/相册/参数：`SlidingPaneLayout` 或 Activity Embedding（3.4 的 `SplitPairRule`） |
+| 横竖屏 | 平板多为**横屏自然方向**：横屏两栏、竖屏单栏+底部控制；两套都要测 |
+| 控件尺寸 | 大屏上不要等比放大手机 UI：快门/变焦条按窗口宽度分档，次级参数收进侧栏 |
+| 输入方式 | 键鼠 hover/滚轮变焦、手写笔（压感/悬停）、外接键盘快捷键 |
+| 视频会议为主 | 平板前摄常用于视频通话：预览取 16:9/16:10、人脸居中、低照度优先（低光增强 AE） |
+| 桌面窗口化 | 窗口可自由缩放：取景器与布局随窗口连续变化（第 4 章），不要假设固定尺寸 |
+
+### 3.5.4 外接相机（USB/UVC）
+
+平板/桌面底座上常见外接相机，相关能力位（A 层）：
+
+| API / 常量 | 说明 |
+|---|---|
+| `PackageManager.FEATURE_CAMERA_EXTERNAL` | 设备是否支持外接相机 |
+| `CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_EXTERNAL`（API 28） | 外接相机的硬件级别（能力通常弱于内置） |
+| `CameraCharacteristics.LENS_FACING_EXTERNAL` | 镜头朝向为外接 |
+| `StreamConfigurationMap` / `MandatoryStreamCombination` | 外接相机的格式/尺寸/组合都要单独查（不要套用内置相机的保证组合） |
+
+注意：支持外接相机的设备，CTS 相关用例要求**插入外接相机**才能跑（见《测试与认证体系文档》3.2）；应用侧要处理"热插拔"（CameraX 用 `CameraPresenceListener`，见接口文档 2.8.6）。
+
+### 3.5.5 平板检查清单
+
+- [ ] 横屏/竖屏两套布局、两栏布局可用（不拉伸手机 UI）；
+- [ ] 桌面窗口化/自由窗口下连续缩放不破版（WindowSizeClass 断点切换）；
+- [ ] 键鼠/手写笔可用（滚轮变焦、hover、快捷键）；
+- [ ] 前摄视频会议比例与低光表现（按产品定位）；
+- [ ] 外接 USB 相机（若支持）走 `EXTERNAL` 能力查询与热插拔处理；
+- [ ] 不用 MPC 判断平板能力。
 
 ---
 
@@ -350,6 +453,10 @@ B 层建议：优先"保持会话 + 更新参数"；必须重建时，把重建�
 - [ ] 取景器在任意宽高比下都不拉伸（FIT/FILL 明确选择）；
 - [ ] 折叠态变化后方向/视口正确（用 `FoldingFeature` + 方向映射）；
 - [ ] 半折叠桌面模式布局可用（预览/控制分区、避让铰链）；
+- [ ] 小折叠：折叠后（外屏/极窄窗口）UI 不溢出、核心拍摄路径可用；
+- [ ] 小折叠：半折叠握持布局与方向正确，外屏策略明确（2.6.3）；
+- [ ] 平板：横竖屏两套布局、两栏与键鼠/手写笔可用（3.5.5）；
+- [ ] 平板：外接相机与桌面窗口化按 3.5 校验；
 - [ ] 多窗口/PiP 下相机资源竞争有重试逻辑（`onCameraAccessPrioritiesChanged`/`onDisconnected`）；
 - [ ] 后台相机有 `FOREGROUND_SERVICE_CAMERA` 与正确的 FGS 类型；
 - [ ] 折叠/分屏/旋转的组合测试都在测试矩阵里。
@@ -358,11 +465,11 @@ B 层建议：优先"保持会话 + 更新参数"；必须重建时，把重建�
 
 | 维度 | 取值 |
 |---|---|
-| 设备形态 | 直板、内折、外折、上下折、平板 |
-| 折叠状态 | 展开、折叠、半折叠（桌面模式） |
-| 窗口模式 | 全屏、分屏（上下/左右）、自由窗口、PiP |
+| 设备形态 | 直板、大折叠（内折/外折）、**小折叠（翻盖）**、**平板（横/竖）** |
+| 折叠状态 | 展开、折叠（外屏）、半折叠（桌面/握持） |
+| 窗口模式 | 全屏、分屏（上下/左右）、自由窗口、桌面窗口化、PiP |
 | 方向 | 0°/90°/180°/270°，以及旋转过程中的中间态 |
-| 相机 | 前摄/后摄、逻辑多摄变焦、外接相机 |
+| 相机 | 前摄/后摄、逻辑多摄变焦、外接 USB 相机 |
 | 功能 | 预览、拍照、录像、分析、扩展（夜景）、闪光灯 |
 
 ## 6.3 常见坑
@@ -385,6 +492,8 @@ B 层建议：优先"保持会话 + 更新参数"；必须重建时，把重建�
 - **折叠屏方向**：`SENSOR_ORIENTATION` 不够用，`INFO_DEVICE_STATE_SENSOR_ORIENTATION_MAP`（API 32，`NORMAL`/`FOLDED`）给出每个折叠态的传感器方向；应用侧观察折叠态用 WindowManager 的 `FoldingFeature`（`State.FLAT/HALF_OPENED`、`Orientation`、`isSeparating`、`bounds`、`OcclusionType`）；
 - **取景**：`ViewPort` 共享视口 + `PreviewView.ScaleType`（FIT/FILL）/Compose `ContentScale`；实现模式 PERFORMANCE/COMPATIBLE 与 EXTERNAL/EMBEDDED 是同一权衡（直通 vs 可变换）；
 - **资源竞争**：`onCameraAccessPrioritiesChanged`（API 29）是"该重试打开相机"的信号；`onDisconnected`/`ERROR_CAMERA_IN_USE` 要等而不是抢；
+- **小折叠（翻盖）**：折叠后是"外屏 + 极窄窗口"，布局走 compact；外屏自拍（rear display mode）由设备状态控制（`DeviceState.PROPERTY_FEATURE_REAR_DISPLAY`，系统 API），第三方应用不要试图控制外屏；
+- **平板（Pad）**：sw≥600dp 强制自适应同样适用于平板；**平板不参与 MPC**（MPC 仅手持设备），相机/编码能力一律用 characteristics 查；两栏/横竖屏/键鼠/外接相机是平板特有项；
 - **尺寸**：窗口尺寸用 WindowMetrics/WindowSizeClass，不要用 `displayMetrics`。
 
 ---
@@ -400,14 +509,18 @@ B 层建议：优先"保持会话 + 更新参数"；必须重建时，把重建�
 | Jetpack WindowManager | https://developer.android.google.cn/jetpack/androidx/releases/window |
 | CameraX PreviewView / 预览 | https://developer.android.google.cn/media/camera/camerax/preview |
 | CameraX SessionConfig | https://developer.android.google.cn/reference/androidx/camera/core/SessionConfig |
+| `DeviceState`（系统 API，外屏/rear display 属性） | https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/hardware/devicestate/DeviceState.java |
 
 ## 附录 B：术语对照
 
 | 术语 | 含义 |
 |---|---|
 | sw600dp | 最小宽度 ≥ 600dp 的显示屏（Android 16 大屏变更的生效条件） |
+| 小折叠 / clamshell | 上下折的翻盖式折叠屏，折叠后可用外屏 |
+| 外屏 / cover display | 小折叠折叠状态下对外可见的小屏 |
+| rear display mode | 活动显示面朝向后摄同方向的外屏取景模式（`PROPERTY_FEATURE_REAR_DISPLAY`） |
 | FoldingFeature | WindowManager 描述的折叠/铰链显示特性 |
-| HALF_OPENED | 半折叠状态（桌面模式常用） |
+| HALF_OPENED | 半折叠状态（桌面/握持模式常用） |
 | WindowSizeClass | 窗口尺寸类别（compact/medium/expanded，1.5 增加 large/extra-large 断点） |
 | ViewPort | CameraX 的共享取景视口（裁剪 + 缩放方式） |
 | 相机访问优先级 | 多实例/多窗口下决定谁能打开相机的系统策略（回调 `onCameraAccessPrioritiesChanged`） |
@@ -417,3 +530,5 @@ B 层建议：优先"保持会话 + 更新参数"；必须重建时，把重建�
 | 日期 | 说明 |
 |---|---|
 | 2026-12-05 | 首版：Android 16/17 大屏行为变更 + Camera2 折叠态方向映射 + WindowManager/CameraX 自适应 API |
+| 2026-12-05 | 补充小折叠（翻盖式/外屏/rear display mode）与平板（窗口尺寸类别、两栏布局、外接相机、平板不参与 MPC）两节，并同步检查清单/测试矩阵/速记 |
+| 2026-12-05 | 文档更名为《多形态与多窗口适配文档》（原名《大屏折叠屏适配文档》），内容不变；同步 README、接口文档第 6 章简称映射与题集附录引用 |

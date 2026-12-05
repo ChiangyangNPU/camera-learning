@@ -4,7 +4,7 @@
 
 > 本章把 Android 11（API 30）到 Android 17（API 37）新增的相机公开 API 按**版本**和**主题**两个维度整理成速查表，回答三个问题：某个能力从哪个版本开始有、对应哪个 Key/类、用之前要查什么。第 1、2 章讲的是核心类怎么用，本章讲的是新能力落在哪里。
 >
-> 延伸阅读的简称：《学习文档》= `Android_Camera_学习文档.md`，《OfflineSession 文档》= `Android_Camera_OfflineSession文档.md`，《显示链路文档》= `Android_Camera_显示链路文档.md`，《性能分析文档》= `Android_Camera_性能分析文档.md`，《大屏适配文档》= `Android_Camera_大屏折叠屏适配文档.md`，《测试认证文档》= `Android_Camera_测试与认证体系文档.md`。
+> 延伸阅读的简称：《学习文档》= `Android_Camera_学习文档.md`，《OfflineSession 文档》= `Android_Camera_OfflineSession文档.md`，《显示链路文档》= `Android_Camera_显示链路文档.md`，《性能分析文档》= `Android_Camera_性能分析文档.md`，《多形态适配文档》= `Android_Camera_多形态与多窗口适配文档.md`，《测试认证文档》= `Android_Camera_测试与认证体系文档.md`。
 
 ## 6.1 口径与数据来源
 
@@ -86,7 +86,7 @@ Camera2 层的扩展入口，让 App 直接使用 OEM 提供的夜景、HDR 等�
 3. **`AUTO` 激活兜底时，框架会自动换算坐标系**：`CONTROL_AE_REGIONS`、`CONTROL_AF_REGIONS`、`CONTROL_AWB_REGIONS` 与结果里的 `STATISTICS_FACES` 在 active array 与"裁剪旋转后"的坐标系之间转换，对人脸框、点击对焦等透明。
 4. **结果里不会出现 `AUTO`**，只会是 API 最终选定的具体值。
 5. **顺序与范围**：旋转裁剪发生在数字变焦之后、各输出流单独裁剪缩放之前；只影响 YUV/PRIVATE/JPEG 等处理后输出，不影响 RAW。
-6. 应用自己处理了方向与尺寸变化（见《大屏适配文档》）时，可显式设为 `NONE` 关闭兜底，此时框架不再做坐标换算，一切按普通 active array 坐标处理。
+6. 应用自己处理了方向与尺寸变化（见《多形态适配文档》）时，可显式设为 `NONE` 关闭兜底，此时框架不再做坐标换算，一切按普通 active array 坐标处理。
 
 ### 6.4.3 超高分辨率传感器（ultra high resolution）
 
@@ -124,7 +124,7 @@ Camera2 层的扩展入口，让 App 直接使用 OEM 提供的夜景、HDR 等�
 | `DeviceStateSensorOrientationMap.NORMAL` / `FOLDED` | 设备折叠状态的标识（配合 `android.hardware.devicestate.DeviceState`） |
 | `getSensorOrientation(long deviceState)` | 给定折叠状态下的传感器方向角度 |
 
-用途：折叠屏在展开/折叠之间切换时，后摄相对屏幕的角度可能改变，预览与拍摄方向不能只依赖静态的 `SENSOR_ORIENTATION`。API 34 增加了 `DeviceStateSensorOrientationMap.Builder`（`addOrientationForState(long, long)`/`build()`）。完整适配流程见《大屏适配文档》。
+用途：折叠屏在展开/折叠之间切换时，后摄相对屏幕的角度可能改变，预览与拍摄方向不能只依赖静态的 `SENSOR_ORIENTATION`。API 34 增加了 `DeviceStateSensorOrientationMap.Builder`（`addOrientationForState(long, long)`/`build()`）。完整适配流程见《多形态适配文档》。
 
 ## 6.6 API 33（Android 13）：流用途、10 位输出、预览防抖
 
@@ -469,7 +469,7 @@ builder.set(CaptureRequest.COLOR_CORRECTION_COLOR_TINT, 30);
 > 来源：[以 Android 17 为目标平台的行为变更](https://developer.android.google.cn/about/versions/17/behavior-changes-17)、[以 Android 16 为目标平台的行为变更](https://developer.android.google.cn/about/versions/16/behavior-changes-16)；AOSP `main` 分支源码比对（2026-12-05）
 
 - **公开 API**：比对 AOSP `main` 分支，`android.hardware.camera2` 包及相关类没有新增公开常量或方法（唯一相关的源码变更是系统 API `android.hardware.devicestate.DeviceState` 新增 `PROPERTY_FEATURE_REAR_DISPLAY_OUTER_DEFAULT`，不面向普通应用）。
-- **大屏适配强制化**（影响相机 App 的行为变更）：Android 16 起，targetSdk ≥ 36 的应用在最小宽度 ≥ 600dp 的显示屏上，屏幕方向、尺寸调整、宽高比限制被忽略，可用 `android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY` 暂时停用；**targetSdk 37 起停用选项不再可用**。相机应用需要自己处理任意窗口尺寸与方向（含 `SCALER_ROTATE_AND_CROP` 兜底之外的情况），见《大屏适配文档》。
+- **大屏适配强制化**（影响相机 App 的行为变更）：Android 16 起，targetSdk ≥ 36 的应用在最小宽度 ≥ 600dp 的显示屏上，屏幕方向、尺寸调整、宽高比限制被忽略，可用 `android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY` 暂时停用；**targetSdk 37 起停用选项不再可用**。相机应用需要自己处理任意窗口尺寸与方向（含 `SCALER_ROTATE_AND_CROP` 兜底之外的情况），见《多形态适配文档》。
 - **后台音频强化**（targetSdk 37）：应用在后台与音频交互（播放、请求音频焦点、音量 API）时必须有前台服务在运行。录像前请求音频焦点是相机应用的常见动作，后台触发时要核对前台服务声明。
 
 ## 6.11 能力速查总表

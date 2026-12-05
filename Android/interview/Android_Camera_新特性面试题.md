@@ -374,5 +374,5 @@
 | 变焦比例、10 位输出、预览防抖、扩展、Ultra HDR、广色域的机制 | Q7~Q9、Q17、Q42~Q44 | 《Android_Camera_学习文档》2.5.4、5.1、5.2、5.4、5.6、7.4、7.6 |
 | 离线会话源码级 | Q28 | 《Android_Camera_OfflineSession文档》 |
 | 会话配置查询 | Q26/Q27 | 《Android_Camera_学习文档》2.7.3 |
-| 大屏/折叠屏适配 | Q41/Q49 | 《Android_Camera_大屏折叠屏适配文档》 |
+| 大屏/折叠屏适配 | Q41/Q49 | 《Android_Camera_多形态与多窗口适配文档》 |
 | CameraX 侧对应 API | Q50 | 《Android_Camera_接口文档》第 2 章 |
