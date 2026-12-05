@@ -2,23 +2,25 @@
 
 > 本文档是《Android Camera 框架学习文档》的姊妹篇：前一份按 AOSP 官方文档讲**框架与机制**（[Android_Camera_学习文档.md](../Android_Camera_学习文档.md)），本份按**接口层**整理——从应用层 API（Camera2 / CameraX / Camera1 / NDK）到 HAL 层接口（camera3.h / AIDL HAL / 元数据），每节均附官方来源链接。
 >
-> 整理日期：2026-09-05。接口说明以官方参考文档与 AOSP 源码（main 分支）为准，方法做了精选摘要而非全量罗列。
+> 整理日期：2026-09-05；2026-12-05 增补第 6 章并扩写第 2 章（CameraX 1.4→1.7）。接口说明以官方参考文档与 AOSP 源码（main 分支）为准，方法做了精选摘要而非全量罗列。
 
 ## 文档结构
 
 | 章节 | 内容 | 接口层次 |
 |---|---|---|
 | 第 1 章 Camera2 API | 包架构、CameraManager/CameraDevice/CameraCaptureSession 等核心类方法表、三类元数据 Key、典型调用流程 | 应用层（Java/Kotlin） |
-| 第 2 章 CameraX | Use Case 模型、Preview/ImageCapture/ImageAnalysis/VideoCapture、ProcessCameraProvider、典型流程 | 应用层（Jetpack 封装） |
+| 第 2 章 CameraX | Use Case 模型、Preview/ImageCapture/ImageAnalysis/VideoCapture、ProcessCameraProvider、典型流程；1.4→1.7 版本演进（SessionConfig/Feature Group、低光增强、高速录制、Jetpack Extensions、Camera2Interop V2 与 Kotlin DSL） | 应用层（Jetpack 封装） |
 | 第 3 章 Camera1 与 NDK | 旧版 Camera 状态机与方法表、Parameters、回调体系、NDK libcamera2 函数分组、三代 API 对比 | 应用层（旧版 + NDK） |
 | 第 4 章 HAL 层接口 | camera_common.h 模块接口、camera3.h 全部 ops 与结构体、AIDL HAL（Provider/Device/Session/Callback）、C↔AIDL 对照表 | HAL 层（C/HIDL/AIDL） |
 | 第 5 章 元数据体系 | camera_metadata C API、tag 命名空间全表、metadata_properties 统计、vendor tag 机制、查阅指南 | 框架↔HAL 数据协议 |
+| 第 6 章 新版本能力速查 | Android 11→17（API 30→37）新增公开 API 的版本 × 主题总览、各 Key 的语义与使用约束、能力速查总表、适配清单 | 应用层（Camera2）+ 版本适配 |
 
 ## 建议使用方式
 
 - **写应用**：查第 1、2 章的方法表与流程；需要更细参数时循着每节"来源"链接进官方参考页。
 - **调 HAL / 看框架源码**：查第 4 章接口表与第 5 章元数据 API；第 4 章的 C↔AIDL 对照表适合从旧资料迁移时查阅。
 - **跨层理解**：第 1 章的 Key（应用层）与第 5 章的 tag（HAL 层）是同一套元数据体系的两侧映射，对照阅读最有收获。
+- **做版本适配**：先看第 6 章的总览表（6.2）与能力速查总表（6.11）定位"最低 API + 对应 Key"，再回对应小节看使用前要查什么。
 
 ---
 
@@ -443,26 +445,28 @@ fun releaseCamera() {
 - **生命周期感知**：camera 与 `LifecycleOwner` 绑定，自动处理 open/start/stop/close，无需手写 Resume/Pause 逻辑；
 - **Use Case 抽象**：把"预览、拍照、分析、录像"建模为四个 Use Case 类，应用声明需求即可，分辨率协商、stream 配置由 CameraX 决定；
 - **设备兼容性**：内置大量 OEM 机型 workaround，官方维护设备实验室做兼容性测试；
-- **向后兼容**：最低支持到 API 21，比直接使用 Camera2（API 21+ 但行为碎片化）省心。
+- **向后兼容**：1.4.x 及以前最低支持 API 21，1.5.0 起默认 minSdk 提高到 API 23；比直接使用 Camera2（API 21+ 但行为碎片化）省心。
 
-**四大 artifact 与周边库**（截至文档编写时稳定版为 1.6.x，另处于 1.7.0-alpha 阶段）：
+**四大 artifact 与周边库**（稳定版 1.7.0 已于 2026-11 发布到 Google Maven，上一稳定线为 1.6.x；版本时间线见 2.8.1）：
 
 | Artifact | 包名 | 核心内容 | 职责 |
 |---|---|---|---|
-| `camera-core` | `androidx.camera.core`（含 `resolutionselector`、`featuregroup` 子包） | `Preview`、`ImageCapture`、`ImageAnalysis`、`CameraSelector`、`CameraXConfig`、`UseCase`/`Camera`/`CameraControl`/`CameraInfo`、`SurfaceRequest`、`ViewPort` | Use Case 与公共基础设施 |
-| `camera-camera2` | `androidx.camera.camera2`（含 `interop`） | `Camera2Config`、`Camera2Interop`、`Camera2CameraControl`、`Camera2CameraInfo` | Camera2 默认实现 + 互操作层 |
-| `camera-lifecycle` | `androidx.camera.lifecycle` | `ProcessCameraProvider`、`LifecycleCameraController` | 绑定 lifecycle 的 provider |
-| `camera-video` | `androidx.camera.video` | `VideoCapture`、`Recorder`、`Recording`、`PendingRecording`、`FileOutputOptions`/`MediaStoreOutputOptions`、`QualitySelector`、`VideoRecordEvent` | 视频录制 |
-| `camera-view` | `androidx.camera.view` | `PreviewView`、`CameraController` | UI 层封装 |
-| 其他（按需） | — | `camera-effects`、`camera-extensions`（滤镜/夜视等厂商扩展）、`camera-mlkit-vision`（MLKit 集成）、`camera-compose`（Compose 支持）、`camera-feature-combination-query`（能力查询） | 扩展能力 |
+| `camera-core` | `androidx.camera.core`（含 `resolutionselector`、`featuregroup` 子包） | `Preview`、`ImageCapture`、`ImageAnalysis`、`CameraSelector`、`CameraXConfig`、`SessionConfig`、`UseCase`/`Camera`/`CameraControl`/`CameraInfo`、`SurfaceRequest`、`ViewPort` | Use Case 与公共基础设施 |
+| `camera-camera2` | `androidx.camera.camera2`（含 `interop`） | `Camera2Config`、`Camera2Interop`（1.7 起以配置器工厂方法为主，旧 `Extender`/`Camera2CameraControl`/`Camera2CameraInfo` 已废弃） | Camera2 默认实现 + 互操作层 |
+| `camera-lifecycle` | `androidx.camera.lifecycle` | `ProcessCameraProvider`、`LifecycleCameraProvider` | 绑定 lifecycle 的 provider |
+| `camera-video` | `androidx.camera.video` | `VideoCapture`、`Recorder`、`Recording`、`PendingRecording`、`FileOutputOptions`/`MediaStoreOutputOptions`、`QualitySelector`、`VideoRecordEvent`、`HighSpeedVideoSessionConfig` | 视频录制 |
+| `camera-view` | `androidx.camera.view` | `PreviewView`、`CameraController`、`LifecycleCameraController`、`ScreenFlashView` | UI 层封装 |
+| `camera-effects` | `androidx.camera.effects` | `OverlayEffect`、`Frame` | 实时效果（水印/高亮叠加） |
+| `camera-extensions` | `androidx.camera.extensions` | `ExtensionsManager`、`ExtensionSessionConfig`、`ExtensionMode` | OEM 厂商扩展（夜景/HDR/焦外/美颜/人脸修饰）的 Jetpack 封装 |
+| `camera-compose` | `androidx.camera.compose` | `CameraXViewfinder` | Compose 取景器 |
+| 其他（按需） | — | `camera-mlkit-vision`（MLKit 集成）、`camera-featurecombinationquery`（流/功能组合查询库，通常由 CameraX 内部使用） | 扩展能力 |
 
 **Use Case 模型**：应用不直接创建 `CaptureSession`，而是构建若干 Use Case 实例，通过 `ProcessCameraProvider.bindToLifecycle()` 一次性绑定。同一 camera 同时最多绑定 3 个 Use Case；单次 bind 多个 Use Case 时，分辨率协商优先级为 **ImageCapture > Preview > ImageAnalysis**（VideoCapture 参与各自的组合协商）。常用组合：预览+拍照（Preview + ImageCapture）、预览+分析（Preview + ImageAnalysis）、预览+录像（Preview + VideoCapture）。
 
 **与 Camera2 的关系和互操作（Camera2Interop）**：
-- 正常使用无需接触 Camera2；需要 Camera2 独有参数时走 `androidx.camera.camera2.interop` 包（需 `@ExperimentalCamera2Interop` 注解）；
-- `Camera2Interop.Extender`：挂在各 Use Case 的 `Builder` 上，往 `CaptureRequest` 里塞 Camera2 key（如 `CaptureRequest.CONTROL_AE_MODE`）；
-- `Camera2CameraControl.from(cameraControl).setCaptureRequestOptions(...)`：运行时动态下发/合并 CaptureRequest options；
-- `Camera2CameraInfo.from(cameraInfo).getCameraCharacteristic(CameraCharacteristics.XXX)`：读取底层 `CameraCharacteristics`；
+- 正常使用无需接触 Camera2；需要 Camera2 独有参数时走 `androidx.camera.camera2.interop` 包；
+- **V1 写法**（1.7 起废弃，仍可用）：`Camera2Interop.Extender` 挂在各 Use Case 的 `Builder` 上，往 `CaptureRequest` 里塞 Camera2 key（如 `CaptureRequest.CONTROL_AE_MODE`）；`Camera2CameraControl.from(cameraControl).setCaptureRequestOptions(...)` 运行时动态下发/合并 CaptureRequest options；`Camera2CameraInfo.from(cameraInfo).getCameraCharacteristic(...)` 读取底层 `CameraCharacteristics`；
+- **V2 写法**（1.7 推荐）：`Camera2Interop.forUseCase { }` / `forSessionConfig { }` / `forImageCapture { }` / `forCameraControl { }` 四类配置器 + Kotlin DSL `camera2Interop { }`，按"构建期 / 会话配置期 / 拍照 / 运行时"分阶段配置，详见 2.8.9；
 - 反向：`Camera2Config.defaultConfig()` 即 CameraX 的默认 Camera2 实现，用于 `CameraXConfig.Builder.fromConfig(...)`。
 
 ---
@@ -482,21 +486,23 @@ fun releaseCamera() {
 | `setTargetRotation(int)` | 目标旋转，`ROTATION_0/90/180/270`；绑定后可随时调用更新 |
 | `setResolutionSelector(ResolutionSelector)` | 1.3+ 的分辨率/宽高比选择入口（取代已废弃的 `setTargetResolution`/`setTargetAspectRatio`） |
 | `setTargetFrameRate(Range<Integer>)` | 目标帧率区间（不保证生效，是协商参考值） |
-| `setDynamicRange(DynamicRange)` | 动态范围，默认 SDR，可设 HDR（如 `HDR_HLG_10_BIT`） |
-| `setPreviewStabilizationEnabled(boolean)` | 1.4+ 预览防抖；设备是否支持需查 `PreviewCapabilities.isPreviewStabilizationSupported()` |
+| `setDynamicRange(DynamicRange)` | 动态范围，默认 SDR，可设 HDR（如 `DynamicRange.HLG_10_BIT`）；设备支持的档位用 `CameraInfo.querySupportedDynamicRanges(...)`（1.4+）查询 |
+| `setMirrorMode(int)` | 镜像模式（1.4 实验 → 1.7 稳定）：`MirrorMode.MIRROR_MODE_OFF` / `_ON` / `_ON_FRONT_ONLY`；底层走 API 33 的 `OutputConfiguration.setMirrorMode`，低版本不生效 |
+| `setPreviewStabilizationEnabled(boolean)` | 1.4+ 预览防抖；设备是否支持需查 `Preview.getPreviewCapabilities(cameraInfo).isStabilizationSupported()` |
 
 **Preview.SurfaceProvider 与 SurfaceRequest**（Preview 的核心回调机制）：
 
 ```kotlin
 preview.setSurfaceProvider { request ->          // onSurfaceRequested(SurfaceRequest)
     val surface = ...                            // 例如由 PreviewView/SurfaceTexture 提供
-    surface.provideSurface(request.resolution,   // provideSurface(Surface, Executor, ResultListener)
-        request.executor) { result -> request.close() }
-    // 不打算提供 Surface 时也应调用 request.close()，否则 camera 会一直等待
+    request.provideSurface(surface, executor) { result ->   // provideSurface(Surface, Executor, Consumer<Result>)
+        // 回调时相机已不再使用该 surface（result.resultCode 说明结果），此时才能释放它
+    }
+    // 无法提供 Surface 时：调用 request.willNotProvideSurface()，否则相机流会一直等待
 }
 ```
 
-- `SurfaceRequest` 关键成员：`getResolution()`（协商出的分辨率）、`getExecutor()`、`provideSurface(Surface, Executor, ResultListener)`、`willProvideSurface()`（承诺稍后提供，避免超时失效）、`addRequestCancellationListener()`（Surface 被废弃时清理资源）、`isAborted()`。
+- `SurfaceRequest` 关键成员：`getResolution()`（协商出的分辨率）、`getDynamicRange()`、`provideSurface(Surface, Executor, Consumer<SurfaceRequest.Result>)`（结果码如 `RESULT_SURFACE_USED_SUCCESSFULLY` / `RESULT_REQUEST_CANCELLED` / `RESULT_INVALID_SURFACE`）、`willNotProvideSurface()`（无法提供时通知）、`invalidate()`（已提供的 Surface 不再有效）、`addRequestCancellationListener(Executor, Runnable)`（请求被取消时清理资源）、`setTransformationInfoListener(Executor, listener)`（裁剪/旋转/镜像变化）。
 - 使用 `PreviewView` 时无需手写：`previewView.surfaceProvider` 直接传给 `setSurfaceProvider`。
 
 **输出/查询**：`getResolutionInfo()` 返回 `ResolutionInfo`（`getResolution()` / `getRotationDegrees()` / `getCropRect()`），用于查询当前实际生效的分辨率与旋转裁剪信息。
@@ -516,7 +522,8 @@ preview.setSurfaceProvider { request ->          // onSurfaceRequested(SurfaceRe
 | `CAPTURE_MODE_MAXIMIZE_QUALITY`（默认） | 最大化画质，可能引入额外帧以优化曝光，延迟较高 |
 | `CAPTURE_MODE_MINIMIZE_LATENCY` | 最小化快门延迟（配合 ZSL 思路，牺牲少量画质） |
 | `FLASH_MODE_OFF` / `FLASH_MODE_ON` / `FLASH_MODE_AUTO` | 闪光灯模式；注意与 `CameraControl.enableTorch()`（持续常亮）区分 |
-| `OUTPUT_FORMAT_JPEG`（默认）/ `OUTPUT_FORMAT_JPEG_R` / `OUTPUT_FORMAT_RAW_SENSOR` | 1.5+ 输出格式 |
+| `FLASH_MODE_SCREEN` | 1.4+ 屏幕闪光：前摄无闪光灯时用屏幕提亮，配合 `setScreenFlash(ScreenFlash)` |
+| `OUTPUT_FORMAT_JPEG`（默认）/ `OUTPUT_FORMAT_JPEG_ULTRA_HDR` / `OUTPUT_FORMAT_RAW`（DNG）/ `OUTPUT_FORMAT_RAW_JPEG`（JPEG + DNG 双输出） | 输出格式：JPEG 与 JPEG_ULTRA_HDR 自 1.4（1.5 转稳定），RAW 系列为 1.5+ |
 
 **ImageCapture.Builder 关键配置方法**：
 
@@ -527,8 +534,9 @@ preview.setSurfaceProvider { request ->          // onSurfaceRequested(SurfaceRe
 | `setTargetRotation(int)` | 目标旋转，决定照片 Exif 旋转元数据，绑定后可更新 |
 | `setJpegQuality(int)` | JPEG 压缩质量 1~100 |
 | `setResolutionSelector(ResolutionSelector)` | 分辨率/宽高比选择 |
-| `setOutputFormat(int)` | 1.5+ 选择 JPEG / JPEG_R / RAW_SENSOR |
-| `setSensorToBufferTransformMatrix(Matrix)` | 传感器到缓冲区变换（特殊拼接场景用） |
+| `setOutputFormat(int)` | 选择 `OUTPUT_FORMAT_JPEG` / `_JPEG_ULTRA_HDR` / `_RAW` / `_RAW_JPEG`；是否支持查 `ImageCapture.getImageCaptureCapabilities(cameraInfo).supportedOutputFormats` |
+| `setScreenFlash(ScreenFlash)` | 1.4+ 屏幕闪光时的 UI 回调（见 2.8.3） |
+| `setPostviewEnabled(boolean)` / `setPostviewResolutionSelector(ResolutionSelector)` | 1.4+ postview：最终图出来前先回一张低分辨率位图 |
 | `setViewPort(ViewPort)` | 与其他 Use Case 共享同一裁剪视口 |
 
 **takePicture 两个重载（核心 API）**：
@@ -550,14 +558,17 @@ imageCapture.takePicture(executor, object : ImageCapture.OnImageCapturedCallback
 })
 ```
 
+除这两个重载外，1.5+ 还有 **RAW + JPEG 双输出重载** `takePicture(jpegOptions, rawOptions, executor, callback)`（结果用 `OutputFileResults.getImageFormat()` 区分两种格式），以及 Kotlin 挂起函数版本 `imageCapture.takePicture(...)`（1.4+，见 2.8.3）。
+
 **关键回调 / 输出类**：
 
 | 类型 | 关键成员 | 说明 |
 |---|---|---|
 | `OnImageSavedCallback` | `onImageSaved(OutputFileResults)`、`onError(ImageCaptureException)` | 落盘回调；`OutputFileResults.getSavedUri()` 返回保存位置 |
 | `OnImageCapturedCallback` | `onCaptureSuccess(ImageProxy)`、`onError(ImageCaptureException)` | 内存回调；拿到的 `ImageProxy` 用完必须 `close()` |
-| `ImageCaptureException` | `getCode()`、`getImageProxy()`、`getCause()` | 错误码（如 `ERROR_CAMERA_CLOSED`、`ERROR_FILE_IO`）+ 原因 |
-| `OutputFileOptions.Builder` | 构造参数分别接受 `File`、`MediaStoreOutputOptions`、`(ContentResolver, Uri, ContentValues)`；`setMetadata(Metadata)`、`build()` | Metadata 可写入 GPS（`setLocation`）、水平镜像标记等 |
+| 两者共有的体验类回调（1.4+） | `onCaptureStarted()`、`onCaptureProcessProgressed(int progress)`、`onPostviewBitmapAvailable(Bitmap postview)` | 快门时刻、扩展处理进度、postview 占位图；是否支持查 `ImageCaptureCapabilities.isCaptureProcessProgressSupported()` / `isPostviewSupported()` |
+| `ImageCaptureException` | `getImageCaptureError()`、`getCause()` | 错误码（如 `ImageCapture.ERROR_CAMERA_CLOSED`、`ERROR_FILE_IO`）+ 原因 |
+| `OutputFileOptions.Builder` | 构造参数分别接受 `File`、`OutputStream`、`(ContentResolver, Uri, ContentValues)`；`setMetadata(Metadata)`、`build()` | Metadata 可写入 GPS（`setLocation`）、水平镜像标记等 |
 | `ImageProxy` | `getPlanes()`、`getImageInfo().rotationDegrees`、`getFormat()` | 照片数据包装；旋转信息主要靠 Exif + rotationDegrees |
 
 **运行时控制**：`getTargetRotation()` / `setTargetRotation(int)` 可在绑定后随时更新（典型做法是监听 `OrientationEventListener`）；`getResolutionInfo()` 查询实际生效分辨率；`setFlashMode` / `setCaptureMode` 等也提供了运行时 setter/getter。
@@ -574,17 +585,19 @@ imageCapture.takePicture(executor, object : ImageCapture.OnImageCapturedCallback
 
 | 常量 | 含义 |
 |---|---|
-| `BackpressureStrategy.KEEP_ONLY_LATEST`（默认） | 处理不过来时只保留最新一帧，旧帧丢弃（推荐，实时性最好） |
-| `BackpressureStrategy.BLOCK_PRODUCER` | 处理不过来时阻塞上游产出（保证不丢帧，但延迟会累积） |
+| `BackpressureStrategy.STRATEGY_KEEP_ONLY_LATEST`（默认） | 处理不过来时只保留最新一帧，旧帧丢弃（推荐，实时性最好） |
+| `BackpressureStrategy.STRATEGY_BLOCK_PRODUCER` | 处理不过来时阻塞上游产出（保证不丢帧，但延迟会累积） |
 | `OutputImageFormat.OUTPUT_IMAGE_FORMAT_YUV_420_888`（默认） | 输出 YUV_420_888（标准分析格式） |
 | `OutputImageFormat.OUTPUT_IMAGE_FORMAT_RGBA_8888` | 输出 RGBA，可直接转 Bitmap（部分推理引擎/ML Kit 更友好） |
+| `OutputImageFormat.OUTPUT_IMAGE_FORMAT_NV21` | 1.5+ 输出 NV21 |
+| `OutputImageFormat.OUTPUT_IMAGE_FORMAT_PRIVATE` | 1.7+ 输出 PRIVATE 格式（`HardwareBuffer`），面向 OpenGL/Vulkan 的 GPU 分析，见 2.8.4 |
 
 **ImageAnalysis.Builder 关键配置方法**：
 
 | 方法 | 说明 |
 |---|---|
 | `setBackpressureStrategy(int)` | 背压策略 |
-| `setOutputImageFormat(int)` | YUV 或 RGBA |
+| `setOutputImageFormat(int)` | YUV、RGBA，1.5 起另有 NV21，1.7 起有 PRIVATE |
 | `setTargetRotation(int)` | 目标旋转（影响 `ImageInfo.rotationDegrees`） |
 | `setResolutionSelector(ResolutionSelector)` | 分辨率/宽高比选择 |
 | `setOutputImageRotationEnabled(boolean)` | 1.2+ 由 CameraX 直接旋转图像缓冲（`rotationDegrees` 变为 0），省去应用侧旋转 |
@@ -605,11 +618,11 @@ analysis.setAnalyzer(executor) { imageProxy ->      // Analyzer.analyze(ImagePro
 }
 ```
 
-- `setAnalyzer(Executor, Analyzer)`：在指定 Executor 上回调（推荐）；`setAnalyzer(Analyzer)` 单参数版本使用主线程执行回调，已不推荐。
+- `setAnalyzer(Executor, Analyzer)`：在指定 Executor 上回调；只保留这一个双参数版本。
 - `ImageAnalysis.Analyzer` 接口只有一个方法 `analyze(ImageProxy imageProxy)`。
 - **必须**在处理完成后调用 `imageProxy.close()`；否则按 KEEP_ONLY_LATEST 策略后续帧无法送达，表现为"分析流卡死"。
 
-**ImageProxy 常用方法**：`getWidth()` / `getHeight()`、`getPlanes()`（各平面 buffer、rowStride、pixelStride）、`getFormat()`、`getImageInfo()`（`getRotationDegrees()`、`getTimestamp()`、`getTag()`），以及 `close()`。`getImage()`（直接拿 `android.media.Image`）在 1.3+ 已废弃，建议统一走 `ImageProxy` 抽象。
+**ImageProxy 常用方法**：`getWidth()` / `getHeight()`、`getPlanes()`（各平面 buffer、rowStride、pixelStride）、`getFormat()`、`getImageInfo()`（`getRotationDegrees()`、`getTimestamp()`，1.4 起有 `getSensorToBufferTransformMatrix()`，1.5 起有 `getFlashState()`），以及 `close()`。`getImage()`（直接拿 `android.media.Image`）属实验性 API（`@ExperimentalGetImage`），建议统一走 `ImageProxy` 抽象；1.7 起可用 `unwrapAs(Image::class.java)` 取底层对象。
 
 ---
 
@@ -636,7 +649,7 @@ val recorder: Recorder = videoCapture.output                            // getOu
 | `setTargetFrameRate(Range<Integer>)` | 目标帧率区间（协商参考值，不保证生效） |
 | `setVideoStabilizationEnabled(boolean)` | 1.4+ 视频防抖；启用前建议查 `isStabilizationSupported()` |
 
-注意：录像输出质量不在这里配置，而是由 `Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.HD))` 控制；`getSelectedQuality()` 可查询实际选中的 `VideoQuality`。
+注意：录像输出质量不在这里配置，而是由 `Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.HD))` 控制；`getSelectedQuality()`（1.5+）可查询实际选中的 `Quality`。`HighSpeedVideoSessionConfig`、画质功能组（`GroupableFeatures.UHD_RECORDING` 等）与编码格式 API 见 2.8.5；完整录像链路见《录像链路文档》。
 
 **录制流程（Recorder / PendingRecording / Recording）**：
 
@@ -686,7 +699,11 @@ recording.stop()        // 正常结束（触发 Finalize 事件并落盘）
 | `isBound(UseCase)` | `boolean` | 判断 Use Case 是否仍在绑定 |
 | `getAvailableCameraInfos()` | `List<CameraInfo>` | 当前可用相机信息；`CameraInfo.getCameraSelector()` 可反查选择器 |
 | `hasCamera(CameraSelector)` | `boolean` | 是否存在满足条件的相机（绑定前检查） |
-| `getCameraInfo(CameraSelector)` | `CameraInfo` | 按选择器解析出将要绑定的 `CameraInfo` |
+| `getCameraInfo(CameraSelector)` | `CameraInfo` | 按选择器解析出将要绑定的 `CameraInfo`；1.4 起无需绑定即可查询 |
+| `bindToLifecycle(owner, selector, SessionConfig)` | 返回 `Camera`；1.5 实验 → 1.6 稳定 | 以会话配置为单位绑定：帧率、效果、功能组集中声明，绑定前可用 `CameraInfo.isSessionConfigSupported()` 查询，详见 2.8.2 |
+| `isBound(SessionConfig)` / `unbind(SessionConfig)` | — | 按会话配置查询/解绑（同上版本） |
+| `getCameraInfo(CameraSelector, SessionConfig)` | `CameraInfo`，1.6 | 会话配置会影响相机选择时（如扩展会话）取对应的 `CameraInfo` |
+| `addCameraPresenceListener(Executor, CameraPresenceListener)` / `removeCameraPresenceListener(...)` | 1.6 | 动态相机（USB/外接）增删监听，详见 2.8.6 |
 | `configureInstance(CameraXConfig)` | `static`，1.4+ 实验性 | 不便继承 `Application` 时（如库代码）的一次性预配置 |
 
 **绑定规则要点**：所有 bind/unbind 必须在**主线程**调用（否则 `IllegalStateException`）；同一 Use Case 不能同时绑定两个 Lifecycle；单个 camera 最多 3 个 Use Case；用不同 selector 解析到不同 camera 再绑同一 owner 会抛异常；重新 bind 同一 UseCase 即更新其配置。
@@ -704,7 +721,7 @@ recording.stop()        // 正常结束（触发 Finalize 事件并落盘）
 | `Builder.addCameraFilter(CameraFilter)` | 自定义过滤器（可基于 Camera2 characteristics 挑相机）；多个 filter 依添加顺序生效，取首个命中结果 |
 | `Builder.setPhysicalCameraId(String)` | 1.4+ 选择逻辑多摄中的某个物理摄像头（如超广角） |
 | `filter(List<CameraInfo>)` | 对传入列表按 filter 过滤，例如"取出所有后置相机" |
-| `of(CameraIdentifier...)` | 1.5+ 按优先级列表指定具体相机 |
+| `of(CameraIdentifier...)` | 1.6+ 用 `CameraIdentifier` 构造选择器（配合 `CameraInfo.getCameraIdentifier()`、动态相机监听） |
 
 ### 2.6.3 CameraXConfig
 
@@ -722,6 +739,7 @@ recording.stop()        // 正常结束（触发 Finalize 事件并落盘）
 | `setSchedulerHandler(Handler)` | 内部任务调度 Handler（一般无需设置） |
 | `setMinimumLoggingLevel(int)` | 最低日志级别（默认 DEBUG；release 建议设 ERROR） |
 | `setCameraOpenRetryMaxTimeoutInMillisWhileResuming(long)` | 1.4+ 前台恢复时反复尝试打开相机的超时 |
+| `setCameraProviderInitRetryPolicy(RetryPolicy)` | 1.4+ 实验：provider 初始化失败（相机不可用/配置失败）时的重试策略，详见 2.8.6 |
 | `build()` | 生成不可变 `CameraXConfig` |
 
 ```kotlin
@@ -743,7 +761,7 @@ class MyApplication : Application(), CameraXConfig.Provider {
 
 ```kotlin
 // ── 0. 依赖（build.gradle.kts，版本以官方 release 页为准）──
-// val cameraxVersion = "1.6.1" // 示例：稳定版
+// val cameraxVersion = "1.7.0" // 示例：稳定版（发布时间线见 2.8.1）
 // implementation("androidx.camera:camera-core:${cameraxVersion}")
 // implementation("androidx.camera:camera-camera2:${cameraxVersion}")   // Camera2 实现
 // implementation("androidx.camera:camera-lifecycle:${cameraxVersion}")
@@ -805,6 +823,236 @@ class CameraFragment : Fragment() {
 3. **生命周期自动管理**：Fragment/Activity 进入 `STARTED` 自动恢复、`DESTROYED` 自动关闭；主动停止（如切换相机）才调 `unbind`/`unbindAll`；
 4. **目标旋转**：屏幕方向变化时应更新各 Use Case 的 `setTargetRotation`，否则照片/视频方向可能不对；
 5. **回调线程自选**：`takePicture`、`startRecording`、`setAnalyzer` 均要求显式传 `Executor`。
+
+---
+
+## 2.8 版本演进：CameraX 1.4 → 1.7 新增能力
+
+> 来源：[CameraX 发布说明](https://developer.android.google.cn/jetpack/androidx/releases/camera)、[SessionConfig](https://developer.android.google.cn/reference/androidx/camera/core/SessionConfig)、[ExtensionsManager](https://developer.android.google.cn/reference/androidx/camera/extensions/ExtensionsManager)、[Camera2Interop](https://developer.android.google.cn/reference/androidx/camera/camera2/interop/Camera2Interop)。各 API 的"首发版本"以 AndroidX 仓库 `camera/<artifact>/api/` 下的发布基线签名（1.4.0-beta03、1.5.0-beta02、1.6.0-rc01、1.7.0-rc01）逐项比对为准；版本状态以 Google Maven 为准（`1.7.0` 已发布，官方发布说明页截至 1.7.0-rc01）。延伸文档简称：《学习文档》= `Android_Camera_学习文档.md`，《录像链路文档》= `Android_Camera_录像链路文档.md`。
+
+### 2.8.1 版本时间线与兼容性
+
+| 版本线 | 首发 / 最新 | 要点（官方发布说明） |
+|---|---|---|
+| 1.4.x | 1.4.0（2024-10-30）/ 1.4.2（2025-03-26） | **10 位 HDR** 主打（HLG、10 位 HEVC、UltraHDR 图片、HDR 视频预览与能力查询）；实时效果（`OverlayEffect`）；预览防抖；屏幕闪光（`FLASH_MODE_SCREEN`）；Kotlin 扩展（`takePicture`、`awaitInstance` 挂起函数）；`CameraController` 视频配置；扩展强度/当前模式；快门声音 API |
+| 1.5.x | 1.5.0（2025-09-10）/ 1.5.3（2026-01-28） | **`SessionConfig` + Feature Group**（HLG / UltraHDR / 60 FPS / 预览防抖的组合查询与配置）；确定性帧率；高速与慢动作录制（`HighSpeedVideoSessionConfig`）；低光增强；手电筒强度；DNG（RAW）与 JPEG+DNG 输出；ImageAnalysis 的 NV21 输出；扩展支持 UltraHDR |
+| 1.6.x | 1.6.0（2026-03-25）/ 1.6.2（2026-08-26） | 迁移到统一的高性能相机堆栈 **CameraPipe**（Pixel 相机同款）；`VideoCapture` 默认集成 **Media3 Muxer**；`SessionConfig`、`HighSpeedVideoSessionConfig` 转为稳定 API；`ExtensionSessionConfig`；`isSessionConfigSupported()`；`CameraPresenceListener` 动态相机增删 |
+| 1.7.x | 1.7.0（Google Maven 2026-11 发布；发布说明页最新为 1.7.0-rc01，2026-10-21） | **Kotlin DSL 构建器**（`preview { }` 等）；**Camera2Interop V2**（旧 `Camera2Interop.Extender` 等废弃）；`setAutoRotationEnabled`；Compose 取景器内置捏合缩放/点按对焦手势；夜景模式指示；`OUTPUT_IMAGE_FORMAT_PRIVATE`（GPU 分析）；并发相机合成样式（圆角/边框/z 序）；QHD 画质与编码格式 API |
+
+兼容性要点：
+
+- **minSdk**：1.5.0 起默认 minSdk 由 API 21 提高到 **API 23**；1.5.0-alpha05 起需要 compileSdk 35。
+- **Android 17 兼容**：设备公开了 CameraX 不认识的新动态范围档位时，`bindToLifecycle()` 可能抛 `NullPointerException` / `IllegalArgumentException`——1.5 线需升到 **1.5.2**，1.6 线自 1.6.0 起已修复。
+- **字节码**：1.7.0 起 library 以 Java 11 为目标（类文件版本 55），旧工具链可能需要脱糖。
+- **API 迁移**：1.7 废弃 `Camera2Interop.Extender`、`Camera2CameraControl`、`Camera2CameraInfo`、`CaptureRequestOptions` 与 `ExtensionsManager.getExtensionEnabledCameraSelector()`。
+
+### 2.8.2 SessionConfig 与 Feature Group（1.5 引入，1.6 转稳定）
+
+**解决的问题**：`bindToLifecycle(owner, selector, useCases...)` 只能表达"绑哪些用例"，帧率、效果、功能组合散落各处，"HLG + 60FPS + 防抖能不能一起开"要靠试错。`SessionConfig` 把一次会话的意图集中成一份配置，并支持**先查询后绑定**。
+
+| API | 版本 | 作用 |
+|---|---|---|
+| `SessionConfig(useCases, viewPort, effects, frameRateRange, requiredFeatureGroup, preferredFeatureGroup)` / `SessionConfig.Builder` | 1.5（1.6 稳定） | 聚合用例、`ViewPort`、`CameraEffect`、帧率区间、必需/首选功能组；Builder 另有 `setAutoRotationEnabled(true)`（1.7） |
+| `GroupableFeature.HDR_HLG10` / `FPS_60` / `PREVIEW_STABILIZATION` / `IMAGE_ULTRA_HDR` | 1.5 | 可分组功能；类型见 `FEATURE_TYPE_DYNAMIC_RANGE` / `_FPS_RANGE` / `_VIDEO_STABILIZATION` / `_IMAGE_FORMAT` |
+| `GroupableFeatures.UHD_RECORDING` / `FHD_RECORDING` / `HD_RECORDING` / `SD_RECORDING` / `VIDEO_STABILIZATION`（`camera-video`；1.7 增 `QHD_RECORDING`） | 1.6 | 录制画质/视频防抖也可作为功能组成员（`FEATURE_TYPE_RECORDING_QUALITY`） |
+| `setRequiredFeatureGroup(vararg GroupableFeature)` | 1.5 | **必需功能**：任一不支持、或不能同时支持，绑定时抛 `IllegalArgumentException`（顺序无关） |
+| `setPreferredFeatureGroup(vararg GroupableFeature)` | 1.5 | **首选功能**：按列表顺序优先级从高到低，尽力满足——不支持的跳过，继续看下一个 |
+| `SessionConfig.setFeatureSelectionListener(executor) { selected -> }` | 1.5 | 回调最终选中的功能集合 |
+| `setFrameRateRange(Range<Int>)` + `CameraInfo.getSupportedFrameRateRanges(sessionConfig)` | 1.5 | **确定性帧率**：必须是查询结果之一，否则绑定时抛异常；设置了之后各用例不能再设 `setTargetFrameRate` |
+| `CameraInfo.isFeatureGroupSupported(SessionConfig)` → `isSessionConfigSupported(SessionConfig)` | 1.5 实验 → 1.6 稳定 | 绑定前查询"这组用例 + 功能组合"是否支持 |
+| `bindToLifecycle(owner, selector, sessionConfig)`、`isBound(sessionConfig)`、`unbind(sessionConfig)` | 1.5 实验 → 1.6 稳定 | 以 `SessionConfig` 为单位绑定/查询/解绑；再次绑定新的 `SessionConfig` 即更新会话 |
+| `CameraProvider.getCameraInfo(selector, sessionConfig)` | 1.6 | 会话配置会影响相机选择时（如扩展会话）取对应的 `CameraInfo` |
+| `CameraController.setSessionConfig(sessionConfig, cameraSelector)` | 1.7 | `CameraController` 也能用 `SessionConfig`；生效期间其它配置方法被停用 |
+
+帧率区间的取值口径（官方源码注释）：动态区间（如 `[15, 30]`）让相机在范围内自适应，弱光下可用更长的曝光换更亮更干净的预览；固定区间（如 `[30, 30]`）保证帧率稳定，适合录像，但弱光下画面会更暗、噪点更多。
+
+约束（官方源码注释归纳）：`useCases` 不能为空；同一 `featureType` 不要同时设为必需（互相冲突），设为首选时只会按优先级选中一个；凡是可分组的功能，不要再走旧的单独 API（如同时 `setDynamicRange` 又设 `HDR_HLG10`），否则可能配置冲突。
+
+```kotlin
+val sessionConfig = SessionConfig.Builder(preview, videoCapture)   // 或 SessionConfig(listOf(...))
+    .setRequiredFeatureGroup(GroupableFeature.HDR_HLG10)          // 必需：不支持则绑定抛异常
+    .setPreferredFeatureGroup(                                    // 首选：按优先级择优
+        GroupableFeatures.UHD_RECORDING, GroupableFeature.FPS_60)
+    .setFrameRateRange(Range(30, 30))                             // 须是 getSupportedFrameRateRanges() 的结果之一
+    .build()
+sessionConfig.setFeatureSelectionListener(mainExecutor) { selected ->   // 最终生效的功能集合
+    val uhd = GroupableFeatures.UHD_RECORDING in selected
+}
+
+val cameraInfo = cameraProvider.getCameraInfo(selector, sessionConfig)
+if (cameraInfo.isSessionConfigSupported(sessionConfig)) {         // 先查询
+    cameraProvider.bindToLifecycle(lifecycleOwner, selector, sessionConfig)   // 后绑定
+}
+```
+
+### 2.8.3 拍摄增强：低光增强、闪光、RAW、postview
+
+| 能力 | API | 版本 | 说明 |
+|---|---|---|---|
+| 低光增强 | `CameraInfo.isLowLightBoostSupported`、`CameraControl.enableLowLightBoostAsync(Boolean)`、`CameraInfo.getLowLightBoostState()`（`LiveData<Int>`） | 1.5 | 封装 Camera2 的 `CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY`；状态 `LowLightBoostState.ACTIVE`（正在提亮）/ `INACTIVE`（已开启但环境足够亮）/ `OFF`（未开启或不支持）。1.7.0-rc01 起与手电筒遵循"最后设置优先"：开一个自动关另一个 |
+| 手电筒强度 | `CameraInfo.isTorchStrengthSupported()`、`getMaxTorchStrengthLevel()`、`CameraControl.setTorchStrengthLevel(Int)`、`CameraInfo.getTorchStrengthLevel()` | 1.5 | 不支持时最大档为 `TORCH_STRENGTH_LEVEL_UNSUPPORTED`（0） |
+| 夜景模式指示 | `CameraInfo.isNightModeIndicatorSupported()`、`getNightModeIndicator()`（`NightModeIndicator.UNKNOWN` / `NOT_RECOMMENDED` / `RECOMMENDED`） | 1.7 | 封装 `EXTENSION_NIGHT_MODE_INDICATOR`：`RECOMMENDED` 时可引导用户切到夜景扩展 |
+| RAW / DNG 输出 | `ImageCapture.Builder.setOutputFormat(OUTPUT_FORMAT_RAW)`（DNG）/ `OUTPUT_FORMAT_RAW_JPEG`（JPEG + DNG 双输出） | 1.5 | 支持与否查 `ImageCapture.getImageCaptureCapabilities(cameraInfo).supportedOutputFormats`；双输出用 `takePicture(jpegOptions, rawOptions, executor, callback)`，结果用 `OutputFileResults.getImageFormat()` 区分 |
+| Ultra HDR 输出 | `OUTPUT_FORMAT_JPEG_ULTRA_HDR` | 1.4 实验 → 1.5 稳定 | HDR 静态图输出；1.5 起扩展模式下也支持该格式；功能组形式为 `GroupableFeature.IMAGE_ULTRA_HDR` |
+| postview | `ImageCaptureCapabilities.isPostviewSupported()`、`Builder.setPostviewEnabled(true)`、`setPostviewResolutionSelector(...)`；回调 `onPostviewBitmapAvailable(Bitmap)` | 1.4 | 长处理（夜景扩展）时先回一张低分辨率位图占位；位图已按目标旋转转正 |
+| 拍摄进度与延迟 | `ImageCaptureCapabilities.isCaptureProcessProgressSupported()`、回调 `onCaptureStarted()` / `onCaptureProcessProgressed(progress)`、`ImageCapture.getRealtimeCaptureLatencyEstimate()` → `ImageCaptureLatencyEstimate` | 1.4 | 延迟估计含 `captureLatencyMillis` / `processingLatencyMillis` / `totalCaptureLatencyMillis`，未知时为 `UNDEFINED_*`（-1） |
+| 屏幕闪光 | `ImageCapture.Builder.setFlashMode(FLASH_MODE_SCREEN)` + `setScreenFlash(ScreenFlash)`；`camera-view` 的 `PreviewView.setScreenFlashWindow(Window)` / `ScreenFlashView` | 1.4 | 前摄无闪光灯时用屏幕提亮。语义类似 `FLASH_MODE_ON`（每次必触发，不是 AUTO）：`apply(expirationTimeMillis, listener)` 里把界面变白并拉高亮度，完成后调 `listener.onCompleted()`；拍摄结束后 `clear()` 复位。参数是基于 `System.currentTimeMillis()` 的过期时刻（至少在开始后 3 秒） |
+| 闪光状态 | `ImageInfo.getFlashState()`（`FlashState.UNKNOWN` / `FIRED` / `NOT_FIRED` / `UNAVAILABLE`） | 1.5 | 从结果得知这张照片闪光灯是否真的亮了 |
+| 扩展强度/当前模式 | `ExtensionsManager.getCameraExtensionsControl(cameraControl).setExtensionStrength(0..100)`、`getCameraExtensionsInfo(cameraInfo).getCurrentExtensionMode()` / `getExtensionStrength()` / `isExtensionStrengthAvailable()` | 1.4 | 配合 `ExtensionMode.AUTO`：调节美颜等效果强度、得知设备实际选了哪种扩展 |
+
+```kotlin
+// 低光增强（1.5+）：先查支持，再开启，再观察状态
+val camera = cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview, imageCapture)
+if (camera.cameraInfo.isLowLightBoostSupported) {
+    camera.cameraControl.enableLowLightBoostAsync(true).addListener({
+        // Future 完成即表示设置已应用
+    }, mainExecutor)
+}
+camera.cameraInfo.lowLightBoostState.observe(lifecycleOwner) { state ->
+    val active = state == LowLightBoostState.ACTIVE      // 可据此显示"月亮"图标
+}
+```
+
+### 2.8.4 预览、分析与实时效果
+
+| 能力 | API | 版本 | 说明 |
+|---|---|---|---|
+| 预览防抖 | `Preview.getPreviewCapabilities(cameraInfo).isStabilizationSupported()`、`Preview.Builder.setPreviewStabilizationEnabled(true)`；功能组形式 `GroupableFeature.PREVIEW_STABILIZATION` | 1.4 / 1.5 | 封装 Camera2 的 `CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION`：预览与非 RAW 流同等防抖（所见即所得） |
+| 预览动态范围 | `Preview.Builder.setDynamicRange(DynamicRange.HLG_10_BIT)`；`CameraInfo.querySupportedDynamicRanges(setOf(...))` | 1.3 / 1.4 | 10 位 HDR 预览；先查询设备支持哪些档位 |
+| 镜像模式 | `Preview.Builder.setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY)`、`VideoCapture.Builder.setMirrorMode(...)` | 1.4 实验 → 1.7 稳定 | `MIRROR_MODE_OFF` / `MIRROR_MODE_ON` / `MIRROR_MODE_ON_FRONT_ONLY`；底层走 API 33 的 `OutputConfiguration.setMirrorMode`，低版本不生效 |
+| 坐标变换 | `ImageInfo.getSensorToBufferTransformMatrix()`、`TransformationInfo.getSensorToBufferTransform()` / `hasCameraTransform()` / `isMirroring()`、`PreviewView.getSensorToViewTransform()` | 1.4 | 把人脸框等结果从传感器坐标映射到缓冲/视图坐标，不再手算旋转与镜像 |
+| 分析输出格式 | `ImageAnalysis.Builder.setOutputImageFormat(OUTPUT_IMAGE_FORMAT_NV21)` | 1.5 | YUV_420_888 / RGBA_8888 之外的第三种 CPU 格式 |
+| GPU 分析 | `OUTPUT_IMAGE_FORMAT_PRIVATE` + `ImageProxy.unwrapAs(Class)` 取 `HardwareBuffer` | 1.7 | 面向 OpenGL/Vulkan 的 GPU 侧分析；`unwrapAs(Image::class.java)` 也可用于取代已废弃的 `getImage()` |
+| 实时效果 | `OverlayEffect(targets, queueDepth, handler, errorListener)`（`camera-effects`）：`setOnDrawListener { frame -> ... true }`、`drawFrameAsync(timestampNanos)`；`Frame.getOverlayCanvas()` / `getCropRect()` / `getRotationDegrees()` / `getSize()` / `getTimestampNanos()` / `isMirroring()` / `getSensorToBufferTransform()` | 1.4 | 在相机帧上叠加水印/高亮。`targets` 取 `CameraEffect.PREVIEW` / `VIDEO_CAPTURE` / `IMAGE_CAPTURE` 的组合，用 `UseCaseGroup.Builder.addEffect(effect)` 或 `SessionConfig` 的 `effects` 挂载。绘制在 `handler` 线程回调：`getOverlayCanvas()` 作画（需要传感器坐标时 `canvas.setMatrix(frame.sensorToBufferTransform)`），返回 `true` 才会画到输出，返回 `false` 丢弃该帧；`queueDepth` 决定多少帧可排队等待分析结果 |
+
+### 2.8.5 高速/慢动作与视频增强（链路细节见《录像链路文档》）
+
+| 能力 | API | 版本 |
+|---|---|---|
+| 高速/慢动作录制 | `Recorder.getHighSpeedVideoCapabilities(cameraInfo)` 查询；`HighSpeedVideoSessionConfig(videoCapture[, preview][, frameRateRange][, slowMotionEnabled])`（或 `Builder.setPreview` / `setFrameRateRange` / `setSlowMotionEnabled`）作为 `SessionConfig` 绑定 | 1.5 实验 → 1.6 稳定 |
+| 视频防抖 | `VideoCapture.Builder.setVideoStabilizationEnabled(true)`，`VideoCapabilities.isStabilizationSupported()`；功能组 `GroupableFeatures.VIDEO_STABILIZATION` | 1.4 / 1.6 |
+| 能力来源 | `Recorder.Builder.setVideoCapabilitiesSource(VIDEO_CAPABILITIES_SOURCE_CAMCORDER_PROFILE / VIDEO_CAPABILITIES_SOURCE_CODEC_CAPABILITIES)` | 1.4 |
+| 录制画质协商 | `VideoCapture.getSelectedQuality()`（实际选中的 `Quality`）；功能组 `GroupableFeatures.UHD/FHD/HD/SD_RECORDING`（1.7 增 `QHD_RECORDING`、`Quality.QHD`） | 1.5 / 1.6 / 1.7 |
+| 音频 | `PendingRecording.withAudioEnabled(initialMuted)`（初始静音）；`AudioStats.getAudioAmplitude()`；`Recorder.Builder.setTargetAudioChannelCount()` / `setTargetAudioEncodingBitRate()` | 1.5 / 1.4 / 1.7 |
+| 编码格式 | `Recorder.Builder.setVideoMimeType(String)` / `setAudioMimeType(String)`；`Recorder.getSupportedVideoMimeTypes()` / `getSupportedAudioMimeTypes()`（实验性） | 1.7 |
+| 存储不足 | `VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE` | 1.5 |
+| 封装器 | `VideoCapture` 默认改用 Media3 Muxer：录制中意外中断时文件不易损坏 | 1.6 |
+
+### 2.8.6 动态相机、初始化重试与自动旋转
+
+| 能力 | API | 版本 | 说明 |
+|---|---|---|---|
+| 相机增删监听 | `CameraIdentifier`（`CameraInfo.getCameraIdentifier()`、`isOf(Camera)` / `isOf(CameraInfo)`）、`CameraProvider.addCameraPresenceListener(executor, listener)` / `removeCameraPresenceListener(...)`、`CameraPresenceListener.onCamerasAdded(Set)` / `onCamerasRemoved(Set)`、`CameraState.ERROR_CAMERA_REMOVED` | 1.6 | USB/外接相机热插拔：相机被移除后，绑定它的 `Camera` 进入 `ERROR_CAMERA_REMOVED` 错误状态 |
+| 按 ID 选相机 | `CameraSelector.of(vararg CameraIdentifier)` | 1.6 | 用 `CameraIdentifier` 直接构造选择器 |
+| 物理相机 | `CameraInfo.getPhysicalCameraInfos()`、`CameraSelector.getPhysicalCameraId()`、`isLogicalMultiCameraSupported()` | 1.4 | 1.7.0-rc01 起可从 `getPhysicalCameraInfos()` 取物理相机的 `CameraSelector` 并直接绑定用例 |
+| 初始化重试策略 | `CameraXConfig.Builder.setCameraProviderInitRetryPolicy(RetryPolicy)`；`RetryPolicy.onRetryDecisionRequested(ExecutionState)` → `RetryConfig`（`shouldRetry()` / `getRetryDelayInMillis()`）；预设 `RetryPolicy.DEFAULT` / `NEVER` / `RETRY_UNAVAILABLE_CAMERA`；状态 `ExecutionState.STATUS_UNKNOWN_ERROR` / `_CONFIGURATION_FAIL` / `_CAMERA_UNAVAILABLE` | 1.4 实验 | provider 初始化失败时按策略决定是否重试、间隔多久 |
+| 前台恢复重试 | `CameraXConfig.Builder.setCameraOpenRetryMaxTimeoutInMillisWhileResuming(long)` | 1.4 | 回到前台时相机暂被占用的重试窗口 |
+| 快门声 | `CameraInfo.mustPlayShutterSound()` | 1.4 | 地区法规（如日本）是否要求拍快门声 |
+| 自动旋转 | `SessionConfig.Builder` / `HighSpeedVideoSessionConfig.Builder` / `ExtensionSessionConfig.Builder` 的 `setAutoRotationEnabled(true)`；`CameraController.setAutoRotationEnabled(true)` | 1.7 | 由 CameraX 监听设备旋转自动更新各用例的旋转角度，取代手写 `OrientationEventListener` + `setTargetRotation` |
+
+### 2.8.7 Jetpack Extensions（`camera-extensions`）
+
+**是什么**：Camera2 厂商扩展（Android 12+，见 6.4.1）的 CameraX 封装——夜景、HDR、焦外、美颜、人脸修饰由 OEM 在系统里实现，CameraX 负责按设备能力查询并建立扩展会话。扩展模式（`ExtensionMode`）：`NIGHT` / `HDR` / `BOKEH` / `BEAUTY` / `FACE_RETOUCH` / `AUTO`（由设备选择）。扩展作用于绑定的 `Preview` 与 `ImageCapture`。
+
+| 用法 | API | 版本 | 说明 |
+|---|---|---|---|
+| 旧法（已废弃） | `ExtensionsManager.getInstanceAsync(context, cameraProvider)` → `isExtensionAvailable(selector, mode)` → `getExtensionEnabledCameraSelector(selector, mode)` 得到带扩展的 `CameraSelector`，再正常 `bindToLifecycle` | `getExtensionEnabledCameraSelector` 在 1.7 废弃 | 扩展信息藏在选择器里，难以在绑定前预知会话配置 |
+| 新法（推荐） | `ExtensionSessionConfig(mode, extensionsManager[, useCases][, viewPort][, effects])` 或 `ExtensionSessionConfig.Builder(mode, manager).addUseCase(...)`，`bindToLifecycle(owner, selector, extensionSessionConfig)` | 1.6 | `SessionConfig` 的子类：扩展模式成为会话配置的一部分，可用 `isSessionConfigSupported()` 先查询 |
+
+```kotlin
+val extensionsManager = ExtensionsManager.getInstanceAsync(context, cameraProvider).await()
+val mode = ExtensionMode.NIGHT
+val sessionConfig = ExtensionSessionConfig.Builder(mode, extensionsManager)
+    .addUseCase(preview)
+    .addUseCase(imageCapture)
+    .build()
+val cameraInfo = cameraProvider.getCameraInfo(selector, sessionConfig)
+if (extensionsManager.isExtensionAvailable(selector, mode)
+        && cameraInfo.isSessionConfigSupported(sessionConfig)) {
+    cameraProvider.bindToLifecycle(lifecycleOwner, selector, sessionConfig)
+}
+```
+
+配套查询与控制：
+
+| API | 版本 | 说明 |
+|---|---|---|
+| `isExtensionAvailable(selector, mode)` | 1.0 | 设备是否支持该扩展 |
+| `isImageAnalysisSupported(selector, mode)` | 1.6 | 扩展会话能否加 `ImageAnalysis` |
+| `getEstimatedCaptureLatencyRange(selector, mode)` | 1.6 | 拍摄延迟估计（毫秒区间），决定是否显示进度 |
+| `getCameraExtensionsInfo(cameraInfo)`：`isExtensionStrengthAvailable()`、`getExtensionStrength()`、`isCurrentExtensionModeAvailable()`、`getCurrentExtensionMode()` | 1.4 | 强度与当前模式（`LiveData`），`AUTO` 模式下得知实际生效的扩展 |
+| `getCameraExtensionsControl(cameraControl)`：`setExtensionStrength(0..100)` | 1.4 | 调节效果强度 |
+| `CameraInfo.isNightModeIndicatorSupported()` / `getNightModeIndicator()` | 1.7 | 环境是否达到夜景模式标准，用于引导用户 |
+
+注意：扩展由 OEM 实现，同一模式在不同机型上的效果、支持的输出尺寸、能否用于视频/分析差异很大——一律先查询再使用。OEM 侧的 Basic / Advanced Extender 区别见《学习文档》5.4.5。
+
+### 2.8.8 `CameraController`、`PreviewView` 与 Compose 取景器
+
+| 组件 | API | 版本 | 说明 |
+|---|---|---|---|
+| `CameraController` | `setPreviewResolutionSelector` / `setImageCaptureResolutionSelector` / `setImageAnalysisResolutionSelector`、`setImageAnalysisOutputImageFormat` | 1.4 | 取代已废弃的 `setXxxTargetSize(OutputSize)` |
+| `CameraController` | `setVideoCaptureDynamicRange(DynamicRange)`、`setVideoCaptureMirrorMode(int)`、`setVideoCaptureTargetFrameRate(Range)` | 1.4 | 视频拍摄配置（HDR、镜像、帧率） |
+| `CameraController` | `getTapToFocusInfoState()`（`TapToFocusInfo` 的 `focusState` / `tapPoint`）、`setTapToFocusAutoCancelDuration` | 1.5 | 点按对焦的状态与位置；`getTapToFocusState()` 已废弃 |
+| `CameraController` | `setAutoRotationEnabled(true)`、`setSessionConfig(sessionConfig, cameraSelector)` | 1.7 | 见 2.8.6 / 2.8.2 |
+| `PreviewView` | `setScreenFlashWindow(Window)`、`getScreenFlash()`、`setScreenFlashOverlayColor(int)`；`ScreenFlashView` | 1.4 | 屏幕闪光的 View 侧实现（配合 `FLASH_MODE_SCREEN`） |
+| `PreviewView` | `getSensorToViewTransform()` | 1.4 | 传感器 → 视图坐标的变换矩阵 |
+| `CameraXViewfinder`（`camera-compose`） | `CameraXViewfinder(surfaceRequest, modifier, implementationMode, coordinateTransformer, alignment, contentScale, …)` | 1.5；1.7 增手势参数 | Compose 取景器：`Preview.setSurfaceProvider { request -> … }` 把 `SurfaceRequest` 交给它；`MutableCoordinateTransformer` 做坐标变换（如点按对焦）。1.7 内置点按对焦/捏合缩放手势（`onTapToFocus`、`isPinchToZoomEnabled`、`onZoomRatioChanged`）、`onStreamStateChanged` 与屏幕闪光参数 |
+
+### 2.8.9 Camera2Interop V2 与 Kotlin DSL（1.7）
+
+**V1（1.7 起废弃）**：`Camera2Interop.Extender(builder).setCaptureRequestOption(key, value)`、`Camera2CameraControl.from(cameraControl)`、`Camera2CameraInfo.from(cameraInfo)`、`CaptureRequestOptions`——仍可编译，但已标 `@Deprecated`。
+
+**V2（推荐）**：按配置阶段分四类入口，统一成"配置器（configurator）"：
+
+| 入口（`Camera2Interop` 静态方法） | 配置阶段 | 配置器能力（节选） |
+|---|---|---|
+| `forUseCase { }`（`UseCaseCamera2Interop`） | UseCase 构建期 | `OutputConfigurationInterop`：`setStreamUseCase(long)`（API 33）、`setDynamicRangeProfile(long)`、`setMirrorMode(int)`、`setTimestampBase(int)`、`setPhysicalCameraId(String)`（API 28）、`setSensorPixelModesUsed(Set)`（API 31） |
+| `forSessionConfig { }`（`SessionConfigCamera2Interop`） | 会话配置期 | `SessionConfigurationInterop`：`setSessionType(int)`、`setSessionParameter(key, value)`、`setSessionStateCallback(...)`、`setColorSpace(ColorSpace.Named)`（API 34）；另含设备状态回调与 repeating 请求回调 |
+| `forImageCapture { }`（`ImageCaptureCamera2Interop`） | 拍照用例 | `StillCaptureInterop`：`setStillCaptureRequestOption(key, value)`、`setStillCaptureCallback(...)`、`setStillCaptureRequestTemplateType(int)` |
+| `forCameraControl { }` / `applyCamera2InteropAsync { }`（`CameraControlCamera2Interop`） | 绑定后的运行时 | `CameraCaptureSessionInterop`：`setCaptureRequestOption(key, value)` / `clearCaptureRequestOption(key)` / `clearAllCaptureRequestOptions()`、`setRepeatingCaptureCallback(executor, callback)` |
+
+Java 侧的接法：`Preview.Builder.setInterop(Camera2Interop.forUseCase(interop -> ...))`、`SessionConfig.Builder.setInterop(Camera2Interop.forSessionConfig(...))`、`ImageCapture.Builder.setInterop(Camera2Interop.forImageCapture(...))`、`cameraControl.applyInteropAsync(Camera2Interop.forCameraControl(...))`。
+
+辅助方法（取代 V1 的 `Camera2CameraInfo`）：`Camera2Interop.getCameraId(cameraInfo)`、`getCameraCharacteristics(cameraInfo)`、`getCameraSelectorFromCameraId(String)`、`getCameraFilterFromCameraId(String)`；Kotlin 扩展属性 `cameraInfo.cameraId` / `cameraInfo.cameraCharacteristics` 与 `"0".toCameraSelector()`。
+
+**Kotlin DSL**（1.7，`@CameraXDsl`）：`preview { }`、`imageCapture { }`、`imageAnalysis { }`、`videoCapture(output) { }` 创建用例，`sessionConfig(useCases) { }`、`highSpeedVideoSessionConfig(videoCapture) { }`、`extensionSessionConfig(mode, manager) { }` 创建会话配置；作用域代理了对应 Builder 的 setter，并可嵌套 `camera2Interop { }`。
+
+```kotlin
+val preview = preview {
+    setTargetRotation(Surface.ROTATION_0)
+    setPreviewStabilizationEnabled(true)
+    camera2Interop { setStreamUseCase(CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_PREVIEW) }   // API 33+
+}
+val videoCapture = videoCapture(Recorder.Builder().build()) {
+    setDynamicRange(DynamicRange.HLG_10_BIT)
+}
+val sessionConfig = sessionConfig(listOf(preview, videoCapture)) {
+    requiredFeatureGroup = setOf(GroupableFeature.HDR_HLG10)                                 // 必需
+    preferredFeatureGroup = listOf(GroupableFeatures.UHD_RECORDING, GroupableFeature.FPS_60) // 首选，按优先级
+    frameRateRange = Range(30, 30)
+}
+```
+
+### 2.8.10 CameraX ↔ Camera2 新 API 对照
+
+| Camera2（第 6 章） | CameraX 对应 API | 版本 |
+|---|---|---|
+| `CONTROL_ZOOM_RATIO`（API 30） | `CameraControl.setZoomRatio(float)`、`CameraInfo.getZoomState()` | 早期版本即有 |
+| Camera Extensions（API 31） | `camera-extensions`：`ExtensionsManager` / `ExtensionSessionConfig` | 1.0 / 1.6 |
+| `SCALER_ROTATE_AND_CROP`（API 31） | `camera-view` 的 `RotationProvider`（读取考虑裁剪旋转后的显示方向） | 早期版本即有 |
+| 10 位输出（API 33） | `DynamicRange` + `setDynamicRange`；功能组 `GroupableFeature.HDR_HLG10` | 1.3 / 1.5 |
+| 流用途（API 33） | `Camera2Interop` 的 `setStreamUseCase(long)` | 1.4（V1）/ 1.7（V2） |
+| 预览防抖（API 33） | `setPreviewStabilizationEnabled`；功能组 `PREVIEW_STABILIZATION` | 1.4 / 1.5 |
+| 镜像模式 / 时间戳基准（API 33） | `setMirrorMode`；Interop `setMirrorMode` / `setTimestampBase` | 1.4 实验 → 1.7 稳定 |
+| 手电筒强度（API 33） | `CameraControl.setTorchStrengthLevel` | 1.5 |
+| Ultra HDR `JPEG_R`（API 34） | `OUTPUT_FORMAT_JPEG_ULTRA_HDR`；功能组 `IMAGE_ULTRA_HDR` | 1.4 / 1.5 |
+| 会话色彩空间（API 34） | Interop `SessionConfigurationInterop.setColorSpace` | 1.7 |
+| 会话配置查询 `CameraDeviceSetup`（API 35） | `CameraInfo.isSessionConfigSupported`（新系统上由平台查询支撑） | 1.6 |
+| 低光增强 AE（API 35） | `enableLowLightBoostAsync` / `getLowLightBoostState` | 1.5 |
+| 夜景模式指示（API 36） | `CameraInfo.getNightModeIndicator` | 1.7 |
+| 手动闪光强度、混合 AE、CCT（API 35/36） | 无专门 API，经 Interop 设置对应请求 Key（`FLASH_STRENGTH_LEVEL`、`CONTROL_AE_PRIORITY_MODE`、`COLOR_CORRECTION_MODE_CCT` 等） | 1.7（V2） |
+
+小结：CameraX 把"平台能力 + 设备差异 + 降级"封装成 `isXxxSupported()` + 一个开关；平台没有包装的能力走 Camera2Interop。升级时先看 2.8.1 的兼容性要点（minSdk、Android 17 修复、废弃 API），再按 2.8.2 的"先查询后绑定"模式组织代码。
 
 
 
@@ -1868,5 +2116,535 @@ for (size_t i = 0; i < n; i++) {
 
 学习建议：先把 5.1.2 的缓冲区结构和 5.2 的 find/update/clone 三件套用熟（这是 Framework 与 HAL 代码里出现频率最高的操作），再按 5.3 的 section 表建立"控制去 control、能力去 *_INFO、流配置去 scaler"的空间感，最后用 5.4 的统计脚本自己跑一遍 XML，对全体系条目规模留下量化印象。
 
+
+
+# 第 6 章 新版本能力速查（API 30 → 37）
+
+> 本章把 Android 11（API 30）到 Android 17（API 37）新增的相机公开 API 按**版本**和**主题**两个维度整理成速查表，回答三个问题：某个能力从哪个版本开始有、对应哪个 Key/类、用之前要查什么。第 1、2 章讲的是核心类怎么用，本章讲的是新能力落在哪里。
+>
+> 延伸阅读的简称：《学习文档》= `Android_Camera_学习文档.md`，《OfflineSession 文档》= `Android_Camera_OfflineSession文档.md`，《显示链路文档》= `Android_Camera_显示链路文档.md`，《性能分析文档》= `Android_Camera_性能分析文档.md`，《大屏适配文档》= `Android_Camera_大屏折叠屏适配文档.md`，《测试认证文档》= `Android_Camera_测试与认证体系文档.md`。
+
+## 6.1 口径与数据来源
+
+> 来源：SDK `platforms/android-36/data/api-versions.xml`（成员的 `since` 属性，与官方 API Reference 的 "Added in API level N" 同源）；AOSP 发布分支 `android11-release` … `android16-release` 与 `main` 的 `frameworks/base` 源码；[developer.android.google.cn 版本发布说明](https://developer.android.google.cn/about/versions)。
+
+- **最低 API 级别**以 `api-versions.xml` 的 `since` 为准，并用各发布分支源码逐项复核。两者不一致时以 SDK 为准——个别成员在源码里出现得更早，但当时被 `@hide` 或未收入 SDK。
+- **收录范围**：`android.hardware.camera2` 包全部公开成员，外加与相机直接相关的 `ImageFormat`、`Image`/`ImageReader`、`SensorPrivacyManager`、`MediaStore` 拍照 Intent、相机相关权限，以及调优会用到的 `PerformanceHintManager`、`PowerManager`（thermal）、`SystemHealthManager`。`@hide` / `@SystemApi` 不收录。
+- **语义**摘自源码 javadoc 与官方特性页；表格"要点"列是归纳而非逐字翻译，需要原文时循各节"来源"查证。
+- **规模**（上述范围内的新增成员数）：API 30 共 28 项、31 共 72 项、32 共 3 项、33 共 89 项、34 共 48 项、35 共 31 项、36 共 40 项。Android 13 是新增最多的一版。
+
+## 6.2 版本 × 主题总览
+
+```
+API        30        31        32       33          34          35         36        37
+Android    11        12        12L      13          14          15         16        17
+─────────  ────────  ────────  ───────  ──────────  ──────────  ─────────  ────────  ──────────
+主线条     会话编排  厂商扩展  折叠屏    流用途       Ultra HDR   会话查询   手动控制   相机 API
+           变焦比例  旋转裁剪  方向映射  10 位输出    自动取景    低光增强   混合 AE    无新增
+           并发相机  超高分辨率           预览防抖     读出时间戳  闪光强度   色温色调
+```
+
+| 版本（API） | 会话与查询 | 成像与画质 | 变焦·裁剪·旋转 | 闪光灯 | 多摄与形态 | 扩展 |
+|---|---|---|---|---|---|---|
+| Android 11（30） | 离线会话、并发相机查询、相机音频限制 | — | 变焦比例 `CONTROL_ZOOM_RATIO` | — | 物理相机可用性回调、系统相机 | 扩展场景模式（Bokeh） |
+| Android 12（31） | — | 超高分辨率传感器、10 位 YUV（`YCBCR_P010`） | 旋转并裁剪 `SCALER_ROTATE_AND_CROP` | — | — | **Camera Extensions 亮相**（5 种模式） |
+| Android 12L（32） | — | — | — | — | 折叠态传感器方向映射 | — |
+| Android 13（33） | 流用途（Stream Use Case）、时间戳基准、镜像模式 | **10 位输出** `DynamicRangeProfiles`、预览防抖 | — | 手电筒强度 | 车机镜头朝向/位置常量 | 人脸修饰、请求/结果 Key 查询 |
+| Android 14（34） | 会话色彩空间 | **Ultra HDR**（`JPEG_R`）、`ColorSpaceProfiles`、Cropped RAW | 缩放先行、自动取景 | — | 折叠态映射 Builder | Postview、处理进度、实时延迟、效果强度 |
+| Android 15（35） | **会话配置查询** `CameraDeviceSetup` | **低光增强 AE** | — | 手动闪光强度 | 帧内镜头内参采样 | 扩展特性按键查询 |
+| Android 16（36） | — | **混合 AE**、色温色调（CCT）、`HEIC_ULTRAHDR`、`YCBCR_P210` | 变焦方式声明 `CONTROL_ZOOM_METHOD` | — | — | 夜景模式指示 |
+| Android 17（37） | 无新增相机 API | — | — | — | 大屏适配强制化（行为变更） | — |
+
+## 6.3 API 30（Android 11）：会话编排与变焦比例
+
+> 来源：[CameraMetadata](https://developer.android.google.cn/reference/android/hardware/camera2/CameraMetadata)、[CameraDevice](https://developer.android.google.cn/reference/android/hardware/camera2/CameraDevice)、[params.Capability](https://developer.android.google.cn/reference/android/hardware/camera2/params/Capability)
+
+Android 11 的主线是多摄时代的会话编排：让一个会话把部分流交给离线会话、让多个相机可保证并发打开，并用线性倍率表达变焦。
+
+| 能力 | 关键 API / Key | 要点 | 延伸 |
+|---|---|---|---|
+| 变焦比例 | `CaptureRequest/Result.CONTROL_ZOOM_RATIO`、`CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE` | 用浮点倍率表达变焦（可以是光学与数字变焦的组合）。相比 `SCALER_CROP_REGION`：倍率精度更高；支持小于 1.0 的"变焦到超广角"（裁剪框方式做不到）。**注意坐标系变了**：`SCALER_CROP_REGION`、AE/AWB/AF 测光区、`STATISTICS_FACES` 都改为相对"变焦后的有效视场"（映射到 `(0, 0, activeArrayWidth, activeArrayHeight)` 矩形）；该变化不适用于 RAW 及其相关元数据（`LENS_INTRINSIC_CALIBRATION`、`LENS_SHADING_MAP`）。此时 `SCALER_CROP_REGION` 只能做 letterbox/pillarbox，不能做 FREEFORM 裁剪 | 《学习文档》2.5.4 |
+| 离线会话 | `CameraCaptureSession.supportsOfflineProcessing(Surface)`、`switchToOffline(Collection, Executor, CameraOfflineSessionCallback)`、`CameraOfflineSession`（`onReady/onIdle/onClosed/onError/onSwitchFailed`） | 能力位 `REQUEST_AVAILABLE_CAPABILITIES_OFFLINE_PROCESSING`。不依赖后续请求的输出流（如连拍 JPEG）交给离线会话继续出图，原相机会话可切换模式或让出 | 《OfflineSession 文档》 |
+| 并发相机 | `CameraManager.getConcurrentCameraIds()`、`isConcurrentSessionConfigurationSupported(Map)`、`SCALER_MANDATORY_CONCURRENT_STREAM_COMBINATIONS`、`params.Capability`（`getMode()`/`getMaxStreamingSize()`/`getZoomRatioRange()`） | 先查"哪些相机组合可保证并发"，再查"这组会话配置是否支持"；受限（constrained）模式下最大流尺寸与变焦范围可能被压缩，由 `Capability` 描述 | 《学习文档》5.3 |
+| 扩展场景模式 | `CONTROL_EXTENDED_SCENE_MODE`（`_DISABLED`/`_BOKEH_CONTINUOUS`/`_BOKEH_STILL_CAPTURE`）、`CONTROL_MODE_USE_EXTENDED_SCENE_MODE`、`CONTROL_AVAILABLE_EXTENDED_SCENE_MODE_CAPABILITIES` | 焦外成像（Bokeh）。需把 `CONTROL_MODE` 设为 `USE_EXTENDED_SCENE_MODE` 才生效，可用模式查 characteristics | 《学习文档》5.2 |
+| 相机音频限制 | `CameraDevice.setCameraAudioRestriction(int)`/`getCameraAudioRestriction()`；`AUDIO_RESTRICTION_NONE`/`_VIBRATION`/`_VIBRATION_SOUND` | 带光学防抖等对振动敏感的硬件，录像可能被铃声、闹钟的振动或声音破坏；会话期间可抑制 | — |
+| 物理相机可用性 | `CameraManager.AvailabilityCallback.onPhysicalCameraAvailable/onPhysicalCameraUnavailable(String, String)` | 逻辑多摄里的物理相机被其它客户端占用/释放时回调 | 《学习文档》7.1 |
+| 其它 | `REQUEST_AVAILABLE_CAPABILITIES_SYSTEM_CAMERA`、`LENS_POSE_REFERENCE_UNDEFINED` | 系统专用相机标识；镜头位姿参考系"未定义" | 《学习文档》7.2 |
+
+## 6.4 API 31（Android 12）：厂商扩展、旋转裁剪、超高分辨率
+
+### 6.4.1 Camera Extensions（厂商扩展）
+
+> 来源：[CameraExtensionCharacteristics](https://developer.android.google.cn/reference/android/hardware/camera2/CameraExtensionCharacteristics)、[CameraExtensionSession](https://developer.android.google.cn/reference/android/hardware/camera2/CameraExtensionSession)
+
+Camera2 层的扩展入口，让 App 直接使用 OEM 提供的夜景、HDR 等能力；CameraX 的 Jetpack Extensions 是它的上层封装（见 2.8）。
+
+| 类 / 方法 | 作用 |
+|---|---|
+| `CameraManager.getCameraExtensionCharacteristics(String)` | 取某相机的扩展特性 |
+| `CameraExtensionCharacteristics.getSupportedExtensions()` | 支持哪些扩展：`EXTENSION_NIGHT`（夜景）、`EXTENSION_HDR`、`EXTENSION_BOKEH`（焦外）、`EXTENSION_BEAUTY`（美颜）、`EXTENSION_AUTOMATIC`（由设备自动选择） |
+| `getExtensionSupportedSizes(int, int)` / `(int, Class)` | 指定扩展下某格式支持的尺寸 |
+| `getEstimatedCaptureLatencyRangeMillis(int, Size, int)` | 拍摄延迟估计（毫秒区间），用于决定是否显示进度或快门动画 |
+| `CameraDevice.createExtensionSession(ExtensionSessionConfiguration)` | 创建扩展会话：`extension` 模式 + `OutputConfiguration` 列表 + `Executor` + `StateCallback`（`onConfigured/onConfigureFailed/onClosed`） |
+| `CameraExtensionSession` | `capture()`/`setRepeatingRequest()`/`stopRepeating()`；回调 `ExtensionCaptureCallback`（`onCaptureStarted/onCaptureProcessStarted/onCaptureFailed/onCaptureSequenceAborted/onCaptureSequenceCompleted`） |
+
+### 6.4.2 旋转并裁剪（rotate-and-crop）
+
+> 来源：[CaptureRequest.SCALER_ROTATE_AND_CROP](https://developer.android.google.cn/reference/android/hardware/camera2/CaptureRequest#SCALER_ROTATE_AND_CROP)
+
+| Key | 取值 | 说明 |
+|---|---|---|
+| `CaptureRequest/Result.SCALER_ROTATE_AND_CROP` | `_NONE`/`_90`/`_180`/`_270`/`_AUTO` | 是否对相机的处理后输出做"旋转并裁剪" |
+| `CameraCharacteristics.SCALER_AVAILABLE_ROTATE_AND_CROP_MODES` | — | 设备支持的取值；不支持时 API 30+ 设备只列出 `NONE` |
+
+要点（javadoc 归纳）：
+
+1. **定位是给不支持多窗口/尺寸调整的旧应用兜底**：在折叠屏，或"竖屏应用被以 pillarbox 放进横屏窗口"的笔记本上，由相机 API 把输出转过来。
+2. **默认值 `AUTO`**：相机 API 根据应用是否支持调整尺寸、当前是否处于多窗口模式自动选择——不支持的应用处于多窗口或非典型方向时启用兜底（选 `90` 等具体值），否则为 `NONE`。支持该能力时 `NONE` 与 `90` 一定可用。
+3. **`AUTO` 激活兜底时，框架会自动换算坐标系**：`CONTROL_AE_REGIONS`、`CONTROL_AF_REGIONS`、`CONTROL_AWB_REGIONS` 与结果里的 `STATISTICS_FACES` 在 active array 与"裁剪旋转后"的坐标系之间转换，对人脸框、点击对焦等透明。
+4. **结果里不会出现 `AUTO`**，只会是 API 最终选定的具体值。
+5. **顺序与范围**：旋转裁剪发生在数字变焦之后、各输出流单独裁剪缩放之前；只影响 YUV/PRIVATE/JPEG 等处理后输出，不影响 RAW。
+6. 应用自己处理了方向与尺寸变化（见《大屏适配文档》）时，可显式设为 `NONE` 关闭兜底，此时框架不再做坐标换算，一切按普通 active array 坐标处理。
+
+### 6.4.3 超高分辨率传感器（ultra high resolution）
+
+> 来源：[CaptureRequest.SENSOR_PIXEL_MODE](https://developer.android.google.cn/reference/android/hardware/camera2/CaptureRequest#SENSOR_PIXEL_MODE)、[MultiResolutionImageReader](https://developer.android.google.cn/reference/android/hardware/camera2/MultiResolutionImageReader)
+
+| 类别 | Key / 类 | 说明 |
+|---|---|---|
+| 像素模式 | `CaptureRequest/Result.SENSOR_PIXEL_MODE`：`SENSOR_PIXEL_MODE_DEFAULT`（0）/ `SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION`（1） | `DEFAULT`（所有设备默认）下传感器通常做像素合并（binning），弱光与噪声表现更好；`MAXIMUM_RESOLUTION` 下通常不合并，可输出更大尺寸 |
+| 流配置 | `SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION`、`SCALER_MULTI_RESOLUTION_STREAM_CONFIGURATION_MAP`（`params.MultiResolutionStreamConfigurationMap`） | 最大分辨率模式的流配置要与普通模式**分开查询**；除两张表都列出的输出外，不能在同一请求里混用 |
+| 传感器几何 | `SENSOR_INFO_ACTIVE_ARRAY_SIZE_MAXIMUM_RESOLUTION`、`SENSOR_INFO_PIXEL_ARRAY_SIZE_MAXIMUM_RESOLUTION`、`SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE_MAXIMUM_RESOLUTION`、`SENSOR_INFO_BINNING_FACTOR` | 最大分辨率模式下的有效阵列/像素阵列尺寸；合并因子（m × n 同色滤光片像素为一组） |
+| 标定 | `LENS_INTRINSIC_CALIBRATION_MAXIMUM_RESOLUTION`、`LENS_DISTORTION_MAXIMUM_RESOLUTION` | 最大分辨率模式下的镜头内参与畸变 |
+| 结果 | `CaptureResult.SENSOR_RAW_BINNING_FACTOR_USED` | 本帧 RAW 实际使用的合并因子 |
+| 能力位 | `REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR`、`REQUEST_AVAILABLE_CAPABILITIES_REMOSAIC_REPROCESSING` | 前者：可切换像素模式；后者（仅前者设备可能出现）：可把合并后的 Bayer 图做 remosaic 再处理成常规 Bayer。后者缺席时，超高分辨率设备的 `RAW_SENSOR` 本身就是常规 Bayer |
+| 多分辨率输出 | `MultiResolutionImageReader`（`getSurface()`/`getStreamInfoForImageReader()`/`flush()`）、`params.MultiResolutionStreamInfo`（`getWidth/getHeight/getPhysicalCameraId`）、`OutputConfiguration.createInstancesForMultiResolutionOutput(MultiResolutionImageReader)`、`addSensorPixelModeUsed(int)`/`removeSensorPixelModeUsed(int)`、`InputConfiguration(Collection, int)`/`isMultiResolution()` | 同一路流在不同物理相机/像素模式下分辨率不同时的统一读取入口 |
+| 保证组合 | `SCALER_MANDATORY_MAXIMUM_RESOLUTION_STREAM_COMBINATIONS`、`MandatoryStreamCombination.MandatoryStreamInformation.isMaximumSize()`/`isUltraHighResolution()` | 最大分辨率模式下保证可用的流组合 |
+
+### 6.4.4 其它
+
+| API / Key | 说明 |
+|---|---|
+| `ImageFormat.YCBCR_P010` | 10 位 YUV：4:2:0 半平面，每个样本用 16 位小端存储（低 6 位为 0） |
+| `CameraCharacteristics.SCALER_DEFAULT_SECURE_IMAGE_SIZE` | 安全相机模式下建议请求的 YUV/PRIVATE 默认尺寸（仅支持 `SECURE_IMAGE_DATA` 能力的设备） |
+| `TotalCaptureResult.getPhysicalCameraTotalResults()` | 逻辑多摄会话中各物理相机各自的完整结果 |
+| `CaptureResult.getCameraId()` | 本帧结果来自哪个相机（物理相机 ID） |
+| `SensorPrivacyManager.supportsSensorToggle(int)` | 查询是否支持传感器隐私开关（API 33 增加 `TOGGLE_TYPE_HARDWARE/SOFTWARE` 与 `supportsSensorToggle(int, int)`） |
+| `PerformanceHintManager` / `Session` | ADPF 性能提示会话（`createHintSession(int[], long)`、`reportActualWorkDuration(long)`、`updateTargetWorkDuration(long)`），调优用法见《性能分析文档》 |
+
+## 6.5 API 32（Android 12L）：折叠态传感器方向
+
+> 来源：[params.DeviceStateSensorOrientationMap](https://developer.android.google.cn/reference/android/hardware/camera2/params/DeviceStateSensorOrientationMap)
+
+| Key / 类 | 说明 |
+|---|---|
+| `CameraCharacteristics.INFO_DEVICE_STATE_SENSOR_ORIENTATION_MAP` → `params.DeviceStateSensorOrientationMap` | 折叠状态到传感器方向的映射 |
+| `DeviceStateSensorOrientationMap.NORMAL` / `FOLDED` | 设备折叠状态的标识（配合 `android.hardware.devicestate.DeviceState`） |
+| `getSensorOrientation(long deviceState)` | 给定折叠状态下的传感器方向角度 |
+
+用途：折叠屏在展开/折叠之间切换时，后摄相对屏幕的角度可能改变，预览与拍摄方向不能只依赖静态的 `SENSOR_ORIENTATION`。API 34 增加了 `DeviceStateSensorOrientationMap.Builder`（`addOrientationForState(long, long)`/`build()`）。完整适配流程见《大屏适配文档》。
+
+## 6.6 API 33（Android 13）：流用途、10 位输出、预览防抖
+
+### 6.6.1 流用途（Stream Use Case）
+
+> 来源：[OutputConfiguration](https://developer.android.google.cn/reference/android/hardware/camera2/params/OutputConfiguration)、[CameraDevice.createCaptureSession](https://developer.android.google.cn/reference/android/hardware/camera2/CameraDevice#createCaptureSession(android.hardware.camera2.params.SessionConfiguration))（含保证组合表）
+
+| 常量 | 值 | 含义（javadoc 归纳） |
+|---|---|---|
+| `SCALER_AVAILABLE_STREAM_USE_CASES_DEFAULT` | 0x0 | 未指定。设备按输出目标的格式、dataSpace、surface 类型去推断 |
+| `SCALER_AVAILABLE_STREAM_USE_CASES_PREVIEW` | 0x1 | 给用户看的实时流：为性能与可用性优化，不追求画质；`control.*` 为 FAST 时无 stall |
+| `SCALER_AVAILABLE_STREAM_USE_CASES_STILL_CAPTURE` | 0x2 | 静态图拍摄：为高画质高分辨率优化，不要求预览级帧率；无论 `control.*` 档位都可能有 stall |
+| `SCALER_AVAILABLE_STREAM_USE_CASES_VIDEO_RECORD` | 0x3 | 视频录制：为高质量视频优化（含设备支持且应用开启的高质量防抖），输出可能明显落后于实时 |
+| `SCALER_AVAILABLE_STREAM_USE_CASES_PREVIEW_VIDEO_STILL` | 0x4 | 预览 + 录像 + 拍照三合一的单条流，在各用途间取折中 |
+| `SCALER_AVAILABLE_STREAM_USE_CASES_VIDEO_CALL` | 0x5 | 长时间视频通话：兼顾功耗与画质，传感器可跑在较低分辨率以省电；暗光下通常配合可变帧率延长曝光 |
+| `SCALER_AVAILABLE_STREAM_USE_CASES_CROPPED_RAW`（API 34） | 0x6 | 客户端主动裁剪视场的 RAW 流，见 6.7.3 |
+| `SCALER_AVAILABLE_STREAM_USE_CASES_VENDOR_START` | 0x10000 | 厂商自定义取值起点 |
+
+| API / Key | 作用 |
+|---|---|
+| `OutputConfiguration.setStreamUseCase(long)`/`getStreamUseCase()` | 逐流声明用途。**必须在 `createCaptureSession` 之前调用**；会话创建后再调用对该会话无效 |
+| `CameraCharacteristics.SCALER_AVAILABLE_STREAM_USE_CASES` | 设备支持的用途 |
+| `REQUEST_AVAILABLE_CAPABILITIES_STREAM_USE_CASE` | 能力位 |
+| `SCALER_MANDATORY_USE_CASE_STREAM_COMBINATIONS`、`MandatoryStreamCombination.MandatoryStreamInformation.getStreamUseCase()` | 带用途的保证流组合 |
+
+与 capture intent（`TEMPLATE_PREVIEW/RECORD/STILL_CAPTURE`）的区别（javadoc 原意）：流用途让设备**按流**选调校参数、选传感器模式、搭处理管线；capture intent 只是给整个会话 3A 策略的提示（如收敛速度），且可在会话生命周期内变化。官方强烈建议选择"所有流用途都非 DEFAULT"的保证组合；选了保证列表之外的组合，设备可能因硬件约束忽略部分用途标志。
+
+```java
+OutputConfiguration preview = new OutputConfiguration(previewSurface);   // PRIVATE 或 YUV
+preview.setStreamUseCase(CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_PREVIEW);
+OutputConfiguration video = new OutputConfiguration(encoderSurface);
+video.setStreamUseCase(CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_VIDEO_RECORD);
+// 以上必须在建会话之前设置
+device.createCaptureSession(new SessionConfiguration(SessionConfiguration.SESSION_REGULAR,
+        Arrays.asList(preview, video), executor, stateCallback));
+```
+
+### 6.6.2 10 位输出与动态范围档
+
+> 来源：[params.DynamicRangeProfiles](https://developer.android.google.cn/reference/android/hardware/camera2/params/DynamicRangeProfiles)；机制与 HAL 侧见《学习文档》5.1
+
+| API / Key | 作用 |
+|---|---|
+| `CameraCharacteristics.REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES` → `params.DynamicRangeProfiles` | `getSupportedProfiles()`：`STANDARD`（8 位 SDR）、`HLG10`、`HDR10`、`HDR10_PLUS`、`DOLBY_VISION_8B_HDR_REF`/`_OEM`、`DOLBY_VISION_10B_HDR_REF`/`_OEM`（各有 `_PO` 变体） |
+| `DynamicRangeProfiles.getProfileCaptureRequestConstraints(long)` | 与给定档位**可以出现在同一请求里**的档位列表；返回空表示无约束 |
+| `DynamicRangeProfiles.isExtraLatencyPresent(long)` | 该档位是否带来额外延迟 |
+| `OutputConfiguration.setDynamicRangeProfile(long)`/`getDynamicRangeProfile()` | 逐流声明档位；不设即 `STANDARD` |
+| `CameraCharacteristics.REQUEST_RECOMMENDED_TEN_BIT_DYNAMIC_RANGE_PROFILE` | 设备推荐的 10 位档位 |
+| `REQUEST_AVAILABLE_CAPABILITIES_DYNAMIC_RANGE_TEN_BIT` | 能力位 |
+| `SCALER_MANDATORY_TEN_BIT_OUTPUT_STREAM_COMBINATIONS`、`RecommendedStreamConfigurationMap.USECASE_10BIT_OUTPUT`、`MandatoryStreamInformation.get10BitFormat()`/`is10BitCapable()` | 10 位输出的保证组合与推荐配置 |
+
+约束举例（javadoc 原例）：设备支持 `{STANDARD, HLG10, HDR10}`，对 `STANDARD` 调 `getProfileCaptureRequestConstraints` 返回 `{STANDARD, HLG10}`——表示同一请求里的输出要么全是 HLG10，要么是 STANDARD/HLG10 的组合；把 HDR10 与 STANDARD/HLG10 混进同一请求会抛 `IllegalArgumentException`。
+
+```java
+DynamicRangeProfiles profiles = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES);
+long hdr = profiles.getSupportedProfiles().contains(DynamicRangeProfiles.HLG10)
+        ? DynamicRangeProfiles.HLG10 : DynamicRangeProfiles.STANDARD;   // 不支持则回落 SDR
+video.setDynamicRangeProfile(hdr);   // 同样必须在建会话之前
+```
+
+### 6.6.3 预览防抖
+
+> 来源：[CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION](https://developer.android.google.cn/reference/android/hardware/camera2/CameraMetadata#CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION)；机制见《学习文档》5.6
+
+| Key | 说明 |
+|---|---|
+| `CaptureRequest/Result.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION` | 预览连同所有非 RAW 流以**同等质量**被稳定，追求"所见即所得"（传统 `ON` 模式下预览与录制的防抖效果可能不一致） |
+| `SCALER_MANDATORY_PREVIEW_STABILIZATION_OUTPUT_STREAM_COMBINATIONS` | 该模式下的保证流组合 |
+
+代价：该模式下视场在水平、垂直方向各最多缩小 20%（上下左右各 10%）。
+
+### 6.6.4 时间戳基准与镜像模式（`OutputConfiguration`）
+
+> 来源：[OutputConfiguration](https://developer.android.google.cn/reference/android/hardware/camera2/params/OutputConfiguration)
+
+`setTimestampBase(int)`/`getTimestampBase()`——决定输出 `Image.getTimestamp()` 的时间基：
+
+| 常量 | 值 | 时间基 |
+|---|---|---|
+| `TIMESTAMP_BASE_DEFAULT` | 0 | 设备按输出 surface 属性决定；`SurfaceView` 目标默认为 `CHOREOGRAPHER_SYNCED` |
+| `TIMESTAMP_BASE_SENSOR` | 1 | `SENSOR_INFO_TIMESTAMP_SOURCE` 指定的传感器时间基，可与 `onCaptureStarted` 的时间戳对上 |
+| `TIMESTAMP_BASE_MONOTONIC` | 2 | 近似 `SystemClock.uptimeMillis()` 时基；**可直接用于音画同步** |
+| `TIMESTAMP_BASE_REALTIME` | 3 | 近似 `SystemClock.elapsedRealtime()` 时基；**不能直接用于音画同步** |
+| `TIMESTAMP_BASE_CHOREOGRAPHER_SYNCED` | 4 | 用显示子系统的 choreographer 脉冲覆盖时间戳，显示更顺滑；仅对固定帧率生效，不该用于音画同步 |
+
+`setMirrorMode(int)`/`getMirrorMode()`——输出流镜像：
+
+| 常量 | 值 | 含义 |
+|---|---|---|
+| `MIRROR_MODE_AUTO` | 0 | 默认：前摄水平镜像，后摄与外接相机不镜像 |
+| `MIRROR_MODE_NONE` | 1 | 不镜像 |
+| `MIRROR_MODE_H` | 2 | 水平镜像 |
+| `MIRROR_MODE_V` | 3 | 垂直镜像 |
+
+与显示链路的关系见《显示链路文档》5.4（旋转的两套解法）与 5.8（帧率匹配）。
+
+### 6.6.5 手电筒强度
+
+> 来源：[CameraManager](https://developer.android.google.cn/reference/android/hardware/camera2/CameraManager)；HAL 侧见《学习文档》7.3
+
+| API / Key | 作用 |
+|---|---|
+| `CameraManager.turnOnTorchWithStrengthLevel(String cameraId, int strengthLevel)` | 以指定亮度档位打开手电筒 |
+| `CameraManager.getTorchStrengthLevel(String)` | 当前档位 |
+| `CameraManager.TorchCallback.onTorchStrengthLevelChanged(String, int)` | 档位变化回调 |
+| `CameraCharacteristics.FLASH_INFO_STRENGTH_DEFAULT_LEVEL`/`_MAXIMUM_LEVEL` | 默认档与最大档 |
+
+无需相机权限即可调用（与 `setTorchMode` 同类）。API 35 另增会话内的手动闪光强度（见 6.8.3）。
+
+### 6.6.6 扩展接口增强
+
+| API / Key | 作用 |
+|---|---|
+| `CameraExtensionCharacteristics.EXTENSION_FACE_RETOUCH` | 新增扩展类型：人脸修饰（skin smoothing / blemish removal 一类后处理，由 OEM 实现） |
+| `getAvailableCaptureRequestKeys(int)` / `getAvailableCaptureResultKeys(int)` | 指定扩展下应用可用的请求/结果 Key |
+| `ExtensionCaptureCallback.onCaptureResultAvailable(session, request, TotalCaptureResult)` | 每次捕获后回调完整结果 |
+
+### 6.6.7 其它
+
+| API / Key | 说明 |
+|---|---|
+| `Image.setFence(SyncFence)`/`getFence()`、`setDataSpace(int)`/`getDataSpace()` | `Image` 级的释放 fence 与 dataSpace |
+| `ImageReader.getUsage()`/`getHardwareBufferFormat()`/`getDataSpace()` | 查询 `ImageReader` 的 gralloc usage、硬件缓冲格式与 dataSpace |
+| `AUTOMOTIVE_LENS_FACING`（15 个取值）、`AUTOMOTIVE_LOCATION`（10 个取值）、`LENS_POSE_REFERENCE_AUTOMOTIVE` | 车机相机的镜头朝向、安装位置与位姿参考系 |
+
+## 6.7 API 34（Android 14）：Ultra HDR、自动取景、扩展体验
+
+### 6.7.1 缩放先行与自动取景
+
+> 来源：[CameraMetadata](https://developer.android.google.cn/reference/android/hardware/camera2/CameraMetadata)
+
+| Key / 常量 | 说明 |
+|---|---|
+| `CaptureRequest/Result.CONTROL_SETTINGS_OVERRIDE`：`_OFF`（0）/ `_ZOOM`（1） | `_ZOOM`：请求里与缩放相关的 Key（`CONTROL_ZOOM_RATIO`、`SCALER_CROP_REGION`、`CONTROL_AE/AWB/AF_REGIONS`）**比其余 Key 先生效**，用于多摄切换、快速变焦时减少"缩放与其它参数不同步"的跳变 |
+| `CameraCharacteristics.CONTROL_AVAILABLE_SETTINGS_OVERRIDES` | 设备支持的覆盖类型 |
+| `CaptureRequest/Result.CONTROL_AUTOFRAMING`：`_OFF`（0）/ `_ON`（1） | 自动取景：设备动态裁剪、平移、缩放画面，让画面中的人保持合理占比。主要为视频通话设计（用户不一定正对设备，尤其广角） |
+| `CameraCharacteristics.CONTROL_AUTOFRAMING_AVAILABLE` | 是否支持自动取景 |
+| `CaptureResult.CONTROL_AUTOFRAMING_STATE`：`_INACTIVE`/`_FRAMING`/`_CONVERGED` | 不可用或未开启时恒为 `INACTIVE`；`FRAMING` 表示正在调整，`CONVERGED` 表示已稳定 |
+
+自动取景开启时的连带规则（javadoc 归纳）：**缩放与视频防抖控制失效**；结果里的 `CONTROL_ZOOM_RATIO` 表示自动取景后的区域；3A 测光/对焦区域要按结果返回的裁剪框而非整个 active array 来映射。
+
+### 6.7.2 读出时间戳
+
+| Key / API | 说明 |
+|---|---|
+| `CameraCharacteristics.SENSOR_READOUT_TIMESTAMP`：`_NOT_SUPPORTED`（0）/ `_HARDWARE`（1） | 是否支持读出时间戳 |
+| `OutputConfiguration.setReadoutTimestampEnabled(boolean)`/`isReadoutTimestampEnabled()` | 让该输出流的图像时间戳表示"读出开始" |
+| `CameraCaptureSession.CaptureCallback.onReadoutStarted(session, request, timestamp, frameNumber)` | 紧跟在 `onCaptureStarted`（曝光开始）之后回调，时间戳是读出开始 |
+
+为什么需要：固定帧率下"读出开始"的时间间隔是固定的，而"曝光开始"会随 AE 改变曝光时长而前后漂移。做帧节奏分析、稳定的时间戳对齐时读出时间戳更可用。
+
+### 6.7.3 Ultra HDR 与色彩空间
+
+> 来源：[ImageFormat](https://developer.android.google.cn/reference/android/graphics/ImageFormat)、[params.ColorSpaceProfiles](https://developer.android.google.cn/reference/android/hardware/camera2/params/ColorSpaceProfiles)；机制见《学习文档》7.4、7.6
+
+| API / Key | 说明 |
+|---|---|
+| `ImageFormat.JPEG_R` | 内嵌恢复图（recovery map，即增益图）的 JPEG，遵循 Ultra HDR 规范：SDR 基础图兼容普通解码器，支持 HDR 显示的设备按 HDR 呈现 |
+| `CameraCharacteristics.REQUEST_AVAILABLE_COLOR_SPACE_PROFILES` → `params.ColorSpaceProfiles` | `getSupportedColorSpaces(int imageFormat)`、`getSupportedColorSpacesForDynamicRange(int, long)`、`getSupportedDynamicRangeProfiles(ColorSpace.Named, int)`、`getSupportedImageFormatsForColorSpace(ColorSpace.Named)`：按格式/动态范围查询支持的色彩空间（如 `DISPLAY_P3`、`BT2020_HLG`） |
+| `SessionConfiguration.setColorSpace(ColorSpace.Named)`/`getColorSpace()`/`clearColorSpace()` | 会话级色彩空间（能力位 `REQUEST_AVAILABLE_CAPABILITIES_COLOR_SPACE_PROFILES`） |
+| `SCALER_AVAILABLE_STREAM_USE_CASES_CROPPED_RAW` + `CaptureResult.SCALER_RAW_CROP_REGION` | RAW 流用途设为 Cropped RAW 时，结果给出本帧 RAW 实际读取的传感器区域（坐标系为 `SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE`，不一定居中）；RAW 的视场角总是不小于同帧的非 RAW 流 |
+
+### 6.7.4 扩展拍摄体验（对应 extensions-interface 1.4.0）
+
+> 来源：[CameraExtensionCharacteristics](https://developer.android.google.cn/reference/android/hardware/camera2/CameraExtensionCharacteristics)、[CameraExtensionSession](https://developer.android.google.cn/reference/android/hardware/camera2/CameraExtensionSession)；OEM 侧见《学习文档》5.4.8
+
+| API / Key | 作用 |
+|---|---|
+| `CameraExtensionCharacteristics.isPostviewAvailable(int)`、`getPostviewSupportedSizes(int, Size, int)` | 是否支持 postview（最终图出来前先给一张较粗的图）及其尺寸 |
+| `ExtensionSessionConfiguration.setPostviewOutputConfiguration(OutputConfiguration)`/`getPostviewOutputConfiguration()` | 配置 postview 输出 |
+| `CameraExtensionCharacteristics.isCaptureProcessProgressAvailable(int)` | 是否支持处理进度回调 |
+| `ExtensionCaptureCallback.onCaptureProcessProgressed(session, request, progress)` | 处理进度 |
+| `CameraExtensionSession.getRealtimeStillCaptureLatency()` → `StillCaptureLatency`（`getCaptureLatency()`/`getProcessingLatency()`） | 实时拍摄延迟（捕获延迟 + 处理延迟） |
+| `CaptureRequest.EXTENSION_STRENGTH` / `CaptureResult.EXTENSION_STRENGTH` | 扩展效果强度，0–100：0 表示不做后处理、返回普通帧，100 为最强 |
+| `CaptureResult.EXTENSION_CURRENT_TYPE` | 当前实际生效的扩展类型；会话用 `EXTENSION_AUTOMATIC` 时据此得知设备选了哪种 |
+
+### 6.7.5 其它
+
+| API / Key | 说明 |
+|---|---|
+| `DeviceStateSensorOrientationMap.Builder` | 为测试/模拟构造折叠态方向映射 |
+| `params.Face.Builder` | `setScore/setBounds/setLeftEyePosition/setRightEyePosition/setMouthPosition/setId`，用于构造人脸结果（测试或扩展库） |
+| 权限 `FOREGROUND_SERVICE_CAMERA`、`MANAGE_DEVICE_POLICY_CAMERA` | 前者：`foregroundServiceType="camera"` 的前台服务必须声明，相机应用后台录像/预览必查；后者面向设备策略管理类应用（管理相机的设备策略） |
+| `PerformanceHintManager.Session.setThreads(int[])` | 把提示会话绑定到指定线程 |
+
+## 6.8 API 35（Android 15）：会话配置查询与低光增强
+
+### 6.8.1 会话配置查询：不打开相机先问"行不行"
+
+> 来源：[CameraDevice.CameraDeviceSetup](https://developer.android.google.cn/reference/android/hardware/camera2/CameraDevice.CameraDeviceSetup)；应用指南见《学习文档》2.7.3
+
+| API | 作用 |
+|---|---|
+| `CameraManager.isCameraDeviceSetupSupported(String)` | 该相机是否支持 `CameraDeviceSetup`；返回 `false` 时调用下面的方法会抛 `UnsupportedOperationException` |
+| `CameraManager.getCameraDeviceSetup(String)` | 取 setup 对象，**无需 `openCamera`** 即可查询 |
+| `CameraDevice.CameraDeviceSetup.isSessionConfigurationSupported(SessionConfiguration)` | 运行时校验会话配置能否成功建会话 |
+| `getSessionCharacteristics(SessionConfiguration)` | 按"该会话配置"修正后的静态特性；可能变化的 Key 列在 `getAvailableSessionCharacteristicsKeys()` |
+| `createCaptureRequest(int)`、`openCamera(Executor, StateCallback)`、`getId()` | 确认可行后再打开相机 |
+| `CameraCharacteristics.INFO_SESSION_CONFIGURATION_QUERY_VERSION` | 会话配置查询的版本（对应 `Build.VERSION_CODES` 值），规定了设备必须可靠回答的功能组合范围与会话级 Key 范围 |
+
+与既有 API 的关系：`CameraDevice.isStreamCombinationSupported`（API 28）只看流组合；`CameraDevice.isSessionConfigurationSupported`（API 28）要先打开相机；`CameraDeviceSetup` 把"会话配置校验 + 会话级特性"提前到打开相机之前。CameraX 1.5 引入的 Feature Group / `SessionConfig`（见 2.8）在新系统上就依赖这类平台查询来回答"这组功能能不能同时开"。
+
+```java
+CameraManager manager = getSystemService(CameraManager.class);
+if (manager.isCameraDeviceSetupSupported(cameraId)) {
+    CameraDevice.CameraDeviceSetup setup = manager.getCameraDeviceSetup(cameraId);
+    SessionConfiguration cfg = new SessionConfiguration(
+            SessionConfiguration.SESSION_REGULAR, outputConfigs, executor, stateCallback);
+    if (setup.isSessionConfigurationSupported(cfg)) {
+        // 可取按该会话配置修正后的特性，再决定后续参数
+        CameraCharacteristics sessionChars = setup.getSessionCharacteristics(cfg);
+    }
+    CameraDevice device = setup.openCamera(executor, stateCallback);
+}
+```
+
+### 6.8.2 低光增强 AE（Low Light Boost）
+
+> 来源：[“弱光增强”自动曝光模式](https://developer.android.google.cn/media/camera/lowlight/low-light-boost-ae)、[CameraMetadata](https://developer.android.google.cn/reference/android/hardware/camera2/CameraMetadata)
+
+| Key / 常量 | 作用 |
+|---|---|
+| `CameraMetadata.CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY` | 一种** AE 模式**：像 `ON` 一样自动曝光，但在弱光下额外提亮预览流；环境足够亮时自动关闭，越暗提亮越强 |
+| `CaptureResult.CONTROL_LOW_LIGHT_BOOST_STATE`：`_ACTIVE`/`_INACTIVE` | 当前是否正在提亮（可据此显示"月亮"图标） |
+| `CameraCharacteristics.CONTROL_LOW_LIGHT_BOOST_INFO_LUMINANCE_RANGE` | 起效的照度范围（lux）：下界以下提亮减弱、噪声增加；上界为停止提亮的阈值 |
+
+与夜景扩展的区别（官方口径）：夜景扩展合并连拍多帧生成**一张**增强后的静态图，无法产生连续帧流；低光增强 AE 产出的是**连续帧流**，适合弱光预览、暗处扫码、录制弱光增强视频。只要拍单张照片，夜景扩展效果更好。
+
+```java
+// 1) 查可用性：低光增强是一种 AE 模式，查的是 CONTROL_AE_AVAILABLE_MODES
+int[] aeModes = chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES);
+boolean llbSupported = false;
+for (int m : aeModes) {
+    if (m == CameraMetadata.CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY) llbSupported = true;
+}
+
+// 2) 启用：设进重复请求
+CaptureRequest.Builder b = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+if (llbSupported) {
+    b.set(CaptureRequest.CONTROL_AE_MODE,
+          CameraMetadata.CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY);
+}
+session.setRepeatingRequest(b.build(), new CameraCaptureSession.CaptureCallback() {
+    @Override
+    public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest r, TotalCaptureResult result) {
+        // 3) 先确认模式真的生效：并非所有会话配置都兼容（如高速录像出于帧率考虑不支持）
+        Integer ae = result.get(CaptureResult.CONTROL_AE_MODE);
+        // 4) 再看当前是否正在提亮
+        Integer state = result.get(CaptureResult.CONTROL_LOW_LIGHT_BOOST_STATE);
+        boolean active = state != null
+                && state == CameraMetadata.CONTROL_LOW_LIGHT_BOOST_STATE_ACTIVE;
+    }
+}, handler);
+```
+
+### 6.8.3 手动闪光强度
+
+| Key / 常量 | 说明 |
+|---|---|
+| `CaptureRequest/Result.FLASH_STRENGTH_LEVEL` | 手动闪光控制生效时（`FLASH_MODE` 为 `SINGLE` 或 `TORCH`）使用的强度档位 |
+| `CameraCharacteristics.FLASH_SINGLE_STRENGTH_DEFAULT_LEVEL`/`_MAX_LEVEL` | 单次闪光默认档/最大档 |
+| `CameraCharacteristics.FLASH_TORCH_STRENGTH_DEFAULT_LEVEL`/`_MAX_LEVEL` | 手电模式默认档/最大档 |
+
+判断支持：最大档的值大于 1 表示支持手动强度控制，否则等于 1。档位只是"支持的级数"（控制粒度），不对应物理功率单位。
+
+### 6.8.4 帧内镜头内参与其它
+
+| Key / 类 | 说明 |
+|---|---|
+| `CaptureResult.STATISTICS_LENS_INTRINSICS_SAMPLES` → `params.LensIntrinsicsSample`（`getTimestampNanos()`/`getLensIntrinsics()`） | 一帧之内多个时间点的镜头内参更新（对焦距离、光学变焦、OIS 等都会改变内参）。OIS 样本不能再叠加到它上面；采样率 ≥ 200Hz 视为足够高质量 |
+| `CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_SENSOR_CROP_REGION` | 逻辑相机切换物理镜头时，本帧**实际工作的物理传感器**上读取的区域（`SCALER_CROP_REGION` + `CONTROL_ZOOM_RATIO` 描述的是逻辑相机的输出视场） |
+| `OutputConfiguration(int, Size)`、`OutputConfiguration(int, Size, long)`、`OutputConfiguration(int, int, Size)`、`OutputConfiguration(int, int, Size, long)` | 简化构造函数（格式 + 尺寸，`long` 参数为 dynamic range profile） |
+| `OutputConfiguration.createInstancesForMultiResolutionOutput(Collection, int)`、`setSurfacesForMultiResolutionOutput(Collection, MultiResolutionImageReader)` | 多分辨率输出支持 surface 共享 |
+| `SessionConfiguration(int, List)` + `setStateCallback(Executor, StateCallback)` | 先建配置、后补回调 |
+| `CameraExtensionCharacteristics.get(int, CameraCharacteristics.Key)`/`getKeys(int)` | 按扩展模式查询扩展后的特性 |
+| `ExtensionCaptureCallback.onCaptureFailed(session, request, int reason)` | 扩展会话失败回调带原因 |
+| `PowerManager.getThermalHeadroomThresholds()` | 热余量阈值；`PerformanceHintManager.Session.setPreferPowerEfficiency(boolean)`、`SystemHealthManager` 电源监视器——见《性能分析文档》7.2 |
+
+## 6.9 API 36（Android 16）：手动控制三件套
+
+> 来源：[Android 16 新功能](https://developer.android.google.cn/about/versions/16/features)、[CameraMetadata](https://developer.android.google.cn/reference/android/hardware/camera2/CameraMetadata)
+
+### 6.9.1 混合自动曝光（hybrid AE）
+
+| Key / 常量 | 说明 |
+|---|---|
+| `CaptureRequest/Result.CONTROL_AE_PRIORITY_MODE`：`_OFF`（0）/ `_SENSOR_SENSITIVITY_PRIORITY`（1）/ `_SENSOR_EXPOSURE_TIME_PRIORITY`（2） | AE 仍自动运转，但**优先保持应用指定的那一项**：前者保持 `SENSOR_SENSITIVITY`，后者保持 `SENSOR_EXPOSURE_TIME`；其余参数（曝光时间、感光度、帧时长）由 AE 覆盖，覆盖后的值在结果里可读 |
+| `CameraCharacteristics.CONTROL_AE_AVAILABLE_PRIORITY_MODES` | 支持的优先模式；不支持时只有 `OFF` |
+
+生效条件（javadoc 归纳）：`CONTROL_MODE` 为 `AUTO`，且 `CONTROL_AE_MODE` 为 `ON` 系列——**`ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY` 除外**。
+
+### 6.9.2 色温与色调（CCT 模式）
+
+| Key / 常量 | 说明 |
+|---|---|
+| `CameraMetadata.COLOR_CORRECTION_MODE_CCT`（值 3） | 用色温 + 色调而非 AWB 增益来定白平衡 |
+| `CaptureRequest/Result.COLOR_CORRECTION_COLOR_TEMPERATURE` | 色温，单位开尔文（K）；不设则设备给默认值，可从结果读回 |
+| `CaptureRequest/Result.COLOR_CORRECTION_COLOR_TINT` | 色调 |
+| `CameraCharacteristics.COLOR_CORRECTION_COLOR_TEMPERATURE_RANGE` | 可请求的色温范围 |
+
+约束：`CONTROL_AWB_MODE` 不为 `OFF` 时 CCT 被忽略。
+
+```java
+// 混合 AE：AE 自动决定 ISO 与帧时长，曝光时间由应用固定
+builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
+builder.set(CaptureRequest.CONTROL_AE_PRIORITY_MODE,
+        CaptureRequest.CONTROL_AE_PRIORITY_MODE_SENSOR_EXPOSURE_TIME_PRIORITY);
+builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, 2_000_000L);   // 2 ms
+// 另一档：CONTROL_AE_PRIORITY_MODE_SENSOR_SENSITIVITY_PRIORITY + SENSOR_SENSITIVITY
+
+// 色温色调：先关 AWB
+builder.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_OFF);
+builder.set(CaptureRequest.COLOR_CORRECTION_MODE, CaptureRequest.COLOR_CORRECTION_MODE_CCT);
+builder.set(CaptureRequest.COLOR_CORRECTION_COLOR_TEMPERATURE, 5000);  // K
+builder.set(CaptureRequest.COLOR_CORRECTION_COLOR_TINT, 30);
+```
+
+### 6.9.3 变焦方式声明、夜景指示、媒体格式
+
+| Key / 常量 | 说明 |
+|---|---|
+| `CaptureRequest/Result.CONTROL_ZOOM_METHOD`：`_AUTO`（0）/ `_ZOOM_RATIO`（1） | 应用用 `SCALER_CROP_REGION` 还是 `CONTROL_ZOOM_RATIO` 控制变焦。`AUTO`：设备自行检测；`ZOOM_RATIO`：声明用倍率控制，有效变焦体现在结果的 `CONTROL_ZOOM_RATIO` 上 |
+| `CaptureResult.EXTENSION_NIGHT_MODE_INDICATOR`：`_UNKNOWN`（0）/ `_OFF`（1）/ `_ON`（2） | `ON` 表示设备检测到弱光，**建议改用夜景扩展**拍高质量照片；CameraX 1.6 的 `CameraInfo.getNightModeIndicator()` 是它的封装 |
+| `ImageFormat.HEIC_ULTRAHDR` | 带 HDR 增益图的 HEIC（ISO/IEC 23008-12:2024，增益图遵循 ISO/CD 21496-1） |
+| `ImageFormat.YCBCR_P210` | 10 位 YUV 4:2:2 半平面，每样本 16 位（低 6 位为 0） |
+| `MediaStore.ACTION_MOTION_PHOTO_CAPTURE` / `_SECURE` | 请求系统相机拍**动态照片**（Motion Photo）：需传 `EXTRA_OUTPUT` 或 `ClipData`；`_SECURE` 对应锁屏安全场景（同 `ACTION_IMAGE_CAPTURE_SECURE` 的约束） |
+| `MultiResolutionImageReader(Collection, int, int, long)` | 构造函数增加 `usage` 参数 |
+| `OutputConfiguration.setMirrorMode(Surface, int)`/`getMirrorMode(Surface)` | surface 共享时逐 surface 设镜像 |
+| 权限 `MANAGE_DEVICE_POLICY_CAMERA_TOGGLE` | 设备策略管理器控制摄像头开关 |
+
+### 6.9.4 相邻的系统性能 API（调优会用到）
+
+| API | 说明 |
+|---|---|
+| `SystemHealthManager.getCpuHeadroom(CpuHeadroomParams)` / `getGpuHeadroom(GpuHeadroomParams)` | 系统 CPU/GPU 余量估计（参数含 `CPU_HEADROOM_CALCULATION_TYPE_AVERAGE`/`_MIN`、`GPU_HEADROOM_CALCULATION_TYPE_AVERAGE`/`_MIN` 与计算窗口上下限） |
+| `PowerManager.addThermalHeadroomListener(...)` / `removeThermalHeadroomListener(...)` | 监听热余量变化，免于轮询 `getThermalHeadroom(int)` |
+
+用法见《性能分析文档》7.2。
+
+## 6.10 API 37（Android 17）：相机 API 无新增
+
+> 来源：[以 Android 17 为目标平台的行为变更](https://developer.android.google.cn/about/versions/17/behavior-changes-17)、[以 Android 16 为目标平台的行为变更](https://developer.android.google.cn/about/versions/16/behavior-changes-16)；AOSP `main` 分支源码比对（2026-12-05）
+
+- **公开 API**：比对 AOSP `main` 分支，`android.hardware.camera2` 包及相关类没有新增公开常量或方法（唯一相关的源码变更是系统 API `android.hardware.devicestate.DeviceState` 新增 `PROPERTY_FEATURE_REAR_DISPLAY_OUTER_DEFAULT`，不面向普通应用）。
+- **大屏适配强制化**（影响相机 App 的行为变更）：Android 16 起，targetSdk ≥ 36 的应用在最小宽度 ≥ 600dp 的显示屏上，屏幕方向、尺寸调整、宽高比限制被忽略，可用 `android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY` 暂时停用；**targetSdk 37 起停用选项不再可用**。相机应用需要自己处理任意窗口尺寸与方向（含 `SCALER_ROTATE_AND_CROP` 兜底之外的情况），见《大屏适配文档》。
+- **后台音频强化**（targetSdk 37）：应用在后台与音频交互（播放、请求音频焦点、音量 API）时必须有前台服务在运行。录像前请求音频焦点是相机应用的常见动作，后台触发时要核对前台服务声明。
+
+## 6.11 能力速查总表
+
+| 能力 | 最低 API | 关键 API / Key |
+|---|---|---|
+| 变焦比例 | 30 | `CONTROL_ZOOM_RATIO`、`CONTROL_ZOOM_RATIO_RANGE` |
+| 离线会话 | 30 | `CameraCaptureSession.switchToOffline()`、`CameraOfflineSession` |
+| 并发相机 | 30 | `CameraManager.getConcurrentCameraIds()`、`SCALER_MANDATORY_CONCURRENT_STREAM_COMBINATIONS` |
+| 扩展场景模式（Bokeh） | 30 | `CONTROL_EXTENDED_SCENE_MODE` |
+| 相机音频限制 | 30 | `CameraDevice.setCameraAudioRestriction()` |
+| Camera Extensions | 31 | `CameraDevice.createExtensionSession()`、`CameraExtensionCharacteristics` |
+| 旋转并裁剪 | 31 | `SCALER_ROTATE_AND_CROP` |
+| 超高分辨率传感器 | 31 | `SENSOR_PIXEL_MODE`、`MultiResolutionImageReader` |
+| 10 位 YUV | 31 | `ImageFormat.YCBCR_P010` |
+| 折叠态传感器方向 | 32 | `INFO_DEVICE_STATE_SENSOR_ORIENTATION_MAP` |
+| 流用途 | 33 | `OutputConfiguration.setStreamUseCase()`、`SCALER_AVAILABLE_STREAM_USE_CASES` |
+| 10 位输出 | 33 | `OutputConfiguration.setDynamicRangeProfile()`、`DynamicRangeProfiles` |
+| 预览防抖 | 33 | `CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION` |
+| 时间戳基准 / 镜像模式 | 33 | `OutputConfiguration.setTimestampBase()` / `setMirrorMode()` |
+| 手电筒强度 | 33 | `CameraManager.turnOnTorchWithStrengthLevel()` |
+| Cropped RAW | 34 | `SCALER_AVAILABLE_STREAM_USE_CASES_CROPPED_RAW`、`Result.SCALER_RAW_CROP_REGION` |
+| 缩放先行 | 34 | `CONTROL_SETTINGS_OVERRIDE_ZOOM` |
+| 自动取景 | 34 | `CONTROL_AUTOFRAMING`、`CONTROL_AUTOFRAMING_STATE` |
+| 读出时间戳 | 34 | `SENSOR_READOUT_TIMESTAMP`、`CaptureCallback.onReadoutStarted()` |
+| Ultra HDR 输出 | 34 | `ImageFormat.JPEG_R` |
+| 色彩空间 | 34 | `ColorSpaceProfiles`、`SessionConfiguration.setColorSpace()` |
+| 扩展 Postview / 进度 / 强度 | 34 | `isPostviewAvailable()`、`onCaptureProcessProgressed()`、`EXTENSION_STRENGTH` |
+| 会话配置查询 | 35 | `CameraManager.getCameraDeviceSetup()`、`CameraDevice.CameraDeviceSetup` |
+| 低光增强 AE | 35 | `CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY`、`CONTROL_LOW_LIGHT_BOOST_STATE` |
+| 手动闪光强度 | 35 | `FLASH_STRENGTH_LEVEL`、`FLASH_*_STRENGTH_MAX_LEVEL` |
+| 帧内镜头内参 | 35 | `STATISTICS_LENS_INTRINSICS_SAMPLES`、`LensIntrinsicsSample` |
+| 混合 AE | 36 | `CONTROL_AE_PRIORITY_MODE` |
+| 色温色调 | 36 | `COLOR_CORRECTION_MODE_CCT`、`COLOR_CORRECTION_COLOR_TEMPERATURE`/`_TINT` |
+| 变焦方式声明 | 36 | `CONTROL_ZOOM_METHOD` |
+| 夜景模式指示 | 36 | `EXTENSION_NIGHT_MODE_INDICATOR` |
+| HEIC Ultra HDR / 10 位 4:2:2 | 36 | `ImageFormat.HEIC_ULTRAHDR`、`YCBCR_P210` |
+| 动态照片 Intent | 36 | `MediaStore.ACTION_MOTION_PHOTO_CAPTURE(_SECURE)` |
+
+## 6.12 适配清单与易错点
+
+**三步判断法**（B 层实践）：
+
+1. **版本门控**：常量/类是否存在由 API level 决定——`Build.VERSION.SDK_INT >= 30` 或 `@RequiresApi(30)`；直接在新类上写无门控代码会在低版本上抛 `NoClassDefFoundError`。
+2. **能力查询**：API level 达标不代表设备支持——先查 characteristics 里的能力位/可用列表（`CONTROL_AVAILABLE_*`、`SCALER_AVAILABLE_*`、`REQUEST_AVAILABLE_CAPABILITIES_*`）。
+3. **结果校验 + 降级**：请求下发后在 `CaptureResult` 里确认真的生效（如 `CONTROL_AE_MODE`、`SCALER_ROTATE_AND_CROP`、`CONTROL_LOW_LIGHT_BOOST_STATE`），没生效就降级（低光增强 → 夜景扩展 → 普通预览）。
+
+| 常见误记 | 事实 |
+|---|---|
+| 变焦比例 `CONTROL_ZOOM_RATIO` 是 Android 13 的 | API 30（Android 11） |
+| Camera Extensions（Camera2 接口）是 Android 14 的 | API 31（Android 12）；Android 14 增加的是 postview/进度/强度 |
+| 闪光强度 `FLASH_STRENGTH_LEVEL` 与手电筒强度是同一批 | 手电筒强度 API 33；会话内手动闪光强度 API 35 |
+| Ultra HDR 输出 `JPEG_R` 是 Android 15 的 | 格式本身是 API 34（Android 14）；媒体性能等级 35 才把它列为对设备的要求 |
+| 会话配置查询是 Android 14 的 | `CameraDeviceSetup` 是 API 35；API 28 的 `CameraDevice.isSessionConfigurationSupported()` 需先打开相机 |
+| 存在 `REQUEST_AVAILABLE_CAPABILITIES_HEAD_TRACKING`、`SessionConfiguration.getSessionConfigurationId()`、`CameraManager.registerCameraDeviceStateCallback()` 之类的公开 API | 均不存在于公开 SDK（`api-versions.xml` 与 AOSP 发布分支中查无此名，或仅为 `@hide`） |
+| `TIMESTAMP_BASE_READOUT_SENSOR` 可用 | `@hide`（javadoc 注明 "do not use"），公开做法是 API 34 的 `setReadoutTimestampEnabled(true)` |
+
+学习建议：先用 6.2 的总览表建立"哪一版主攻什么"的时间感，做适配时直接查 6.11 的总表定位 Key，再回到对应小节看"用之前要查什么"。面试高频集中在变焦比例、流用途、10 位输出、低光增强、会话配置查询这五处，配套练习见《Android_Camera_新特性面试题》。
 
 

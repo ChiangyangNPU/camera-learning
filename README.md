@@ -9,9 +9,9 @@
 ```mermaid
 flowchart TB
     subgraph AND["Android 学习闭环"]
-        A1["学习文档<br/>框架机制（7 章）"] --> A2["接口文档<br/>API 速查（5 章）"]
+        A1["学习文档<br/>框架机制（7 章）"] --> A2["接口文档<br/>API 速查（6 章）"]
         A2 --> A3["源码链路文档<br/>CameraService + 显示链路（5 章）"]
-        A3 --> A4["ISP/3A 文档<br/>成像与平台（4 章）"]
+        A3 --> A4["ISP/3A 文档<br/>成像与平台（5 章）"]
         A4 --> A5["算法集成文档<br/>预览/拍照链路（5 章）"]
         A3 --> A5
         A5 --> A6["Trace 分析文档<br/>性能定位（6 章）"]
@@ -23,6 +23,12 @@ flowchart TB
         A1 --> A9["开发知识文档<br/>通用开发体系（14 章）"]
         A3 --> A10["显示链路文档<br/>图形栈与预览显示"]
         A6 --> A10
+        A2 --> A11["测试与认证体系文档<br/>CDD/CTS/ITS/VTS/MPC"]
+        A4 --> A11
+        A2 --> A12["大屏折叠屏适配文档<br/>自适应/方向/多窗口"]
+        A4 --> A12
+        A2 --> A13["录像链路文档<br/>编码/封装/推流"]
+        A7 --> A13
     end
     subgraph IV["面试题集（按考点反查主文档）"]
         Q1["APP 面试题（65）"]
@@ -32,6 +38,8 @@ flowchart TB
         Q6["性能分析面试题（46）"]
         Q5["通用面试题（69）"]
         Q7["显示链路面试题（56）"]
+        Q8["CameraX 面试题（50）"]
+        Q9["新特性面试题（50）"]
     end
     subgraph IOS["iOS 学习闭环"]
         B1["iOS 学习文档（9 章）"] --> B2["iOS 接口文档（6 章）"]
@@ -48,6 +56,9 @@ flowchart TB
     A7 -.->|"性能体系考点"| Q6
     A9 -.->|"通用考点（题/解对照）"| Q5
     A1 -.->|"通用底座"| Q5
+    A2 -.->|"CameraX 考点"| Q8
+    A2 -.->|"新版本 API 考点"| Q9
+    A11 -.->|"认证/ITS 考点"| Q9
     A1 <-->|"跨平台对照"| B1
     A2 <-->|"API 对照"| B2
     A4 <-->|"3A/管线映射"| B3
@@ -55,7 +66,7 @@ flowchart TB
 
 读图方式：
 
-- **Android 主线**（实线）：框架机制 → API 速查 → 源码链路 → ISP/3A → 算法集成 → Trace 性能分析，前一份是后一份的基础；OfflineSession 文档是从源码链路与算法集成延伸出的**专题深潜**，开发知识文档是从学习文档延伸出的**通用底座**；
+- **Android 主线**（实线）：框架机制 → API 速查 → 源码链路 → ISP/3A → 算法集成 → Trace 性能分析，前一份是后一份的基础；OfflineSession 文档是从源码链路与算法集成延伸出的**专题深潜**，开发知识文档是从学习文档延伸出的**通用底座**；测试与认证、大屏适配、录像链路三份专题从接口文档（及 ISP/性能文档）向外延伸；
 - **面试题集**（虚线）：按考点反查对应主文档，答案可逐层溯源；
 - **iOS 三份**（双向箭头）：与 Android 体系平行，章节按"架构/接口/ISP"一一对照阅读。
 
@@ -65,26 +76,32 @@ flowchart TB
 camera-learning/
 ├── Android/                          # Android 相机学习资料
 │   ├── Android_Camera_学习文档.md     # ★ 主文档：AOSP Camera 框架与机制（7 章）
-│   ├── Android_Camera_接口文档.md     # ★ 主文档：应用层 + HAL 层接口速查（5 章）
+│   ├── Android_Camera_接口文档.md     # ★ 主文档：应用层 + HAL 层接口速查（6 章，含 API 30→37 新版本能力速查）
 │   ├── Android_Camera_源码链路文档.md # ★ 主文档：framework/CameraService 源码实现（5 章）
-│   ├── Android_Camera_ISP_3A文档.md  # ★ 主文档：sensor/ISP 管线 + 3A 算法 + 高通/MTK 平台 HAL（4 章）
+│   ├── Android_Camera_ISP_3A文档.md  # ★ 主文档：sensor/ISP 管线 + 3A 算法 + 高通/MTK 平台 HAL + 画质评测（5 章）
 │   ├── Android_Camera_Trace分析文档.md # ★ 性能分析：Perfetto trace 基础 + 相机启动/拍照实战（6 章）
 │   ├── Android_Camera_性能分析文档.md # ★ 性能总纲：指标/度量/分域优化/线上体系，含官方与业界实践（8 章）
 │   ├── Android_Camera_算法集成文档.md # ★ 算法工程：预览/拍照两条链路的算法集成与选型（5 章）
 │   ├── Android_Camera_OfflineSession文档.md # ★ 专题：离线会话三层官方语义（App/Service/HAL，API 30+，全链路时序与约束清单）
 │   ├── Android_Camera_显示链路文档.md # ★ 专题：图形栈全景（Surface/BufferQueue/SF/HWC）与相机预览显示两路径
+│   ├── Android_Camera_测试与认证体系文档.md # ★ 专题：CDD/CTS/CTS Verifier/ITS/VTS/MPC 与保证的流组合（8 章）
+│   ├── Android_Camera_大屏折叠屏适配文档.md # ★ 专题：Android 16/17 自适应、折叠态方向映射、多窗口相机资源竞争
+│   ├── Android_Camera_录像链路文档.md # ★ 专题：Camera → 编码（MediaCodec）→ 封装（Muxer）/推流全链路
 │   ├── Android_开发知识文档.md        # ★ 通用底座：组件/IPC/Handler/View/Jetpack/协程/Compose/网络/存储/性能/稳定性/构建/安全/版本演进（14 章）
-│   ├── interview/                    # 面试题集（7 份）
+│   ├── interview/                    # 面试题集（9 份）
 │   │   ├── Android_Camera_APP_面试题.md  # APP 层综合（65 题，★~★★★ 分级）
 │   │   ├── Android_Camera_系统面试题.md  # framework/HAL/ISP 系统向进阶（45 题）
 │   │   ├── Android_Camera_追问链面试题.md # 面试官追问链模拟（16 条链，逐层下潜）
 │   │   ├── Android_Camera_Trace面试题.md # Camera 性能分析 trace 专项（26 题）
 │   │   ├── Android_Camera_性能分析面试题.md # Camera 性能工程专项（46 题：指标/启动/预览/拍照/内存/功耗热/监控体系/案例 + 公开资料扩展专题）
+│   │   ├── Android_Camera_显示链路面试题.md # 图形栈与预览显示专项（56 题）
+│   │   ├── Android_Camera_CameraX面试题.md # CameraX 专项：UseCase/SessionConfig/拍摄预览分析录像/扩展与互操作（50 题）
+│   │   ├── Android_Camera_新特性面试题.md # Android 11→17 新 API 专项（50 题，按版本 × 主题）
 │   │   └── Android_通用面试题.md         # Android 通用八股（69 题，12 大板块）
 │   ├── aosp_camera_docs/             # 学习文档的分章源文件（chapter01~07）
-│   ├── api_docs/                     # 接口文档的分章源文件（ch1~ch5）
+│   ├── api_docs/                     # 接口文档的分章源文件（ch1~ch6）
 │   ├── src_docs/                     # 源码链路文档的分章源文件（ch1~ch5）
-│   ├── isp_docs/                     # ISP/3A 文档的分章源文件（ch1~ch4）
+│   ├── isp_docs/                     # ISP/3A 文档的分章源文件（ch1~ch5）
 │   ├── trace_docs/                   # Trace 分析文档的分章源文件（ch1~ch6）
 │   ├── perf_docs/                    # 性能分析文档的分章源文件（ch1~ch8）
 │   ├── algo_docs/                    # 算法集成文档的分章源文件（ch1~ch5）
@@ -104,9 +121,9 @@ camera-learning/
 | 文档                                                                  | 内容                                                                                                               | 适用场景                            |
 | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | [Android\_Camera\_学习文档.md](Android/Android_Camera_学习文档.md)          | 依据 AOSP 官方文档"摄像头"板块全部 31 个页面整理：概览与架构、核心概念（3A/元数据/流配置）、性能优化、版本控制、18 个相机功能专题                                       | 系统学习 Camera 框架机制                |
-| [Android\_Camera\_接口文档.md](Android/Android_Camera_接口文档.md)          | Camera2 / CameraX / Camera1 / NDK 应用层接口速查 + HAL 层（camera3.h、AIDL HAL、camera\_metadata）接口与元数据体系                   | 写代码时查方法、查接口                     |
+| [Android\_Camera\_接口文档.md](Android/Android_Camera_接口文档.md)          | Camera2 / CameraX / Camera1 / NDK 应用层接口速查 + HAL 层（camera3.h、AIDL HAL、camera\_metadata）接口与元数据体系；第 2 章含 CameraX 1.4→1.7 版本演进（SessionConfig/Feature Group、低光增强、高速录制、Jetpack Extensions、Camera2Interop V2 与 Kotlin DSL），第 6 章为 API 30→37 新版本能力速查                   | 写代码时查方法、查接口、做版本适配                     |
 | [Android\_Camera\_源码链路文档.md](Android/Android_Camera_源码链路文档.md)      | framework/CameraService 源码实现：三进程模型、openCamera 全链、会话与请求下发、结果回程与错误恢复、缓冲区到屏幕的显示链路（BufferQueue/BLAST/SF/HWC，AOSP main 分支源码与官方图形文档逐段核对，Mermaid 流程图/时序图）           | 框架开发、面试准备、问题排查                  |
-| [Android\_Camera\_ISP\_3A文档.md](Android/Android_Camera_ISP_3A文档.md) | Sensor 成像原理、ISP 处理管线与统计模块、3A 算法（含 libcamera 开源实现逐函数分析）、高通 CAMX/Chi-CDK 与 MTK mtkcam 平台 HAL 架构（材料按 A/B/C 可信度分层标注） | ISP/3A 入门、平台 HAL 调研、tuning 团队衔接 |
+| [Android\_Camera\_ISP\_3A文档.md](Android/Android_Camera_ISP_3A文档.md) | Sensor 成像原理、ISP 处理管线与统计模块、3A 算法（含 libcamera 开源实现逐函数分析）、高通 CAMX/Chi-CDK 与 MTK mtkcam 平台 HAL 架构，第 5 章为画质评测（OECF/DR/SNR/MTF/ΔE/shading/畸变/杂光/伪影/视频/3A 行为，ISO 标准与 ITS 场景对应；材料按 A/B/C 可信度分层标注） | ISP/3A 入门、平台 HAL 调研、画质评测、tuning 团队衔接 |
 
 建议阅读顺序：先读学习文档第 1 章建立整体图景 → 第 2 章核心机制 → 接口文档第 1/4 章对照应用层与 HAL 层的方法表 → 源码链路文档打通三层调用链 → ISP/3A 文档下沉到硬件与算法 → 其余章节按需查阅。
 
@@ -154,6 +171,24 @@ ISP/3A 文档额外特性：厂商闭源内容（CAMX/mtkcam 内部）按 **A（
 |---|---|---|
 | [Android_Camera_显示链路文档.md](Android/Android_Camera_显示链路文档.md) | 图形显示体系与相机预览的专题整合（7 章）：图形栈全景（App/SurfaceFlinger/HWC 三方、UI 帧与相机帧两条生命线）、核心对象（Surface/SurfaceControl/BufferQueue 状态机/BLASTBufferQueue/fence 双视角辨析）、SurfaceFlinger 合成（HWC overlay vs GPU Client、pre-rotation、相机层两种形态）、消费端家族八维对比（SurfaceView/TextureView/SurfaceTexture/ImageReader/录制 Surface/PreviewView）、**相机预览两条路径**（直通与 GL 中转的完整时序图、时延帧数账、旋转两套解法含 Camera2Demo 实测经验、背压机制链）、7 条坑位清单、dumpsys/trace 定位与优化清单、面试速记 10 条；源码级细节指路《源码链路文档》第 5 章，不重复 | 预览显示选型与时延优化、预览旋转/黑块/背压排障、系统向面试（SF/HWC/fence） |
 
+## Camera 测试与认证体系文档
+
+| 文档 | 内容 | 适用场景 |
+|---|---|---|
+| [Android_Camera_测试与认证体系文档.md](Android/Android_Camera_测试与认证体系文档.md) | "一台设备的相机怎么证明合格"（8 章）：六套测试的角色分工与认证顺序（CDD → VTS → CTS → CTS Verifier/ITS → GTS/MPC）、MPC 31/33/34/35 的相机要求与 CDD 16 的 MPC 35 逐条条款、CTS 相机用例位置与延迟门槛、CTS Verifier 与 Camera ITS（环境/配置/场景总表/结果语义 PASS·FAIL·FAIL\*·SKIP·PASS\*/16-17 变更/DNG 噪声模型/失败定位）、VTS 的 AIDL 相机 HAL 测试、**保证的流组合**（LEGACY/LIMITED/FULL/LEVEL_3、RAW/BURST、并发 s1440p、多分辨率、超高分辨率、HEIC 替换规则）与上机检查清单 | 相机认证/测试、HAL bring-up 验收、系统向面试、流组合选型 |
+
+## Camera 大屏 / 折叠屏适配文档
+
+| 文档 | 内容 | 适用场景 |
+|---|---|---|
+| [Android_Camera_大屏折叠屏适配文档.md](Android/Android_Camera_大屏折叠屏适配文档.md) | 相机 App 的自适应改造（7 章）：Android 16/17 强制变更（sw ≥ 600dp 忽略方向/尺寸调整/宽高比，17 起不能 opt-out）、折叠屏方向（`INFO_DEVICE_STATE_SENSOR_ORIENTATION_MAP` 的 NORMAL/FOLDED、Jetpack WindowManager `FoldingFeature` 状态/铰链/遮挡、半折叠桌面模式、方向计算）、多窗口与相机资源竞争（多 resume、`onCameraAccessPrioritiesChanged`、`ERROR_CAMERA_IN_USE`、PiP、前台服务）、取景器自适应（ViewPort/ScaleType/ImplementationMode、Compose `CameraXViewfinder` EXTERNAL/EMBEDDED、坐标映射）、拍照/录像/分析方向与窗口尺寸、检查清单与常见坑 | 大屏/折叠屏适配置、相机多窗口排障、targetSdk 36/37 升级 |
+
+## Camera 录像链路文档
+
+| 文档 | 内容 | 适用场景 |
+|---|---|---|
+| [Android_Camera_录像链路文档.md](Android/Android_Camera_录像链路文档.md) | Camera → 编码 → 封装/推流全链路（9 章）：端到端数据流与三条实现路线（MediaRecorder / MediaCodec+MediaMuxer / CameraX Recorder）、Camera2 录像会话与流组合、MediaCodec 参数（码控/Profile/低延迟）与 10 位 HDR（HEVC Main10/HLG）、MediaMuxer 与 CameraX 的 Media3 Muxer、暂停恢复与 PTS/音画同步、音频采集与漂移、CameraX 实践（Quality/Finalize 错误码/HFR/编码格式）、直播推流（CBR/协议/延迟预算/弱网）、起录延迟与丢帧定位、故障速查 | 录像/直播开发、音画同步与文件损坏排查、性能优化 |
+
 ## Android 开发知识文档（通用底座）
 
 | 文档 | 内容 | 适用场景 |
@@ -176,7 +211,7 @@ iOS 系列文档特性：
 * 章节组织与 Android 系列同位对照（学习/接口/ISP 三份 ↔ Android 四份），每个 3A 与能力主题均给出 Android 元数据/接口的映射表；
 * 全部流程图/时序图为 Mermaid 语法；iOS 26（2025）与 WWDC26 的新 API（Cinematic 捕获、Capture Controls、ProRes RAW/Genlock、高分辨率拍照）已纳入版本演进与能力章节。
 
-## 面试题集（7 份）
+## 面试题集（9 份）
 
 | 文档                                                                           | 定位                                                                                     | 题量          |
 | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------- |
@@ -186,9 +221,11 @@ iOS 系列文档特性：
 | [Android\_Camera\_Trace面试题.md](Android/interview/Android_Camera_Trace面试题.md) | Camera 性能分析 trace 专项：trace 基础/抓取、启动与拍照延迟分析、方法论与实战案例，答案可回溯到《Android\_Camera\_Trace分析文档》 | 26 题        |
 | [Android\_Camera\_性能分析面试题.md](Android/interview/Android_Camera_性能分析面试题.md) | Camera 性能工程专项：指标体系与度量、启动/预览/拍照优化、内存与多路流带宽、功耗热与降级矩阵、线上监控与 CI 回归、实战案例；板块九为公开资料扩展（JankStats/Thermal API/功耗工具链/CameraX 性能/Vitals/Macrobenchmark/行业 KPI） | 46 题        |
 | [Android\_Camera\_显示链路面试题.md](Android/interview/Android_Camera_显示链路面试题.md) | 图形栈与预览显示专项：图形栈全景、BufferQueue 与缓冲管理、Fence 双视角、SF 合成与 VSync、SurfaceView/TextureView 选型、相机预览实战（旋转/首帧/背压/高刷）、trace 与 dumpsys 定位、场景设计；答案可回溯《Android\_Camera\_显示链路文档》 | 56 题        |
+| [Android\_Camera\_CameraX面试题.md](Android/interview/Android_Camera_CameraX面试题.md) | CameraX 专项：Use Case 架构、`SessionConfig`/Feature Group 与能力查询、ImageCapture（RAW/postview/屏幕闪光）、预览与 CameraController/Compose 取景器、ImageAnalysis 背压与 GPU 分析、VideoCapture/Recorder/HFR、Jetpack Extensions 与 Camera2Interop V2、1.4→1.7 版本演进；答案可回溯《Android\_Camera\_接口文档》第 2 章 | 50 题        |
+| [Android\_Camera\_新特性面试题.md](Android/interview/Android_Camera_新特性面试题.md) | Android 11→17 相机新 API 专项：版本总览与适配策略、变焦/裁剪/旋转、超高分辨率与 10 位输出、会话与流组合查询、低光增强/混合 AE/CCT/闪光强度、读出时间戳与时间戳基准、折叠态方向、扩展与 Intent；答案可回溯《Android\_Camera\_接口文档》第 6 章 | 50 题        |
 | [Android\_通用面试题.md](Android/interview/Android_通用面试题.md)                      | 通用八股：组件/Handler/View（含自定义 View 专题）/IPC/协程/性能/Jetpack/Kotlin/Compose/网络/ART，含相机场景交叉引用   | 69 题        |
 
-建议用法：按目标岗位选题集（APP 岗 → APP 综合 + 通用 + 追问链；系统/framework 岗 → 系统 + APP 综合；性能优化岗 → 性能分析 + Trace 专项 + 系统题 Q40/Q41；显示/多媒体岗 → 显示链路专项）；七份题集互为索引，答案可回溯到对应主文档章节。
+建议用法：按目标岗位选题集（APP 岗 → APP 综合 + 通用 + 追问链；系统/framework 岗 → 系统 + APP 综合；CameraX/应用框架岗 → CameraX 专项 + 新特性 + APP 综合；性能优化岗 → 性能分析 + Trace 专项 + 系统题 Q40/Q41；显示/多媒体岗 → 显示链路专项）；九份题集互为索引，答案可回溯到对应主文档章节。
 
 ## 资料来源与致谢
 
@@ -230,3 +267,4 @@ iOS 系列文档特性：
 * 2026-11-29：新增《Android\_Camera\_显示链路文档》（图形栈与相机预览显示专题，7 章）：图形栈全景（三方角色/UI 帧与相机帧两条生命线）、核心对象（Surface/SurfaceControl/BufferQueue 状态机/BLASTBufferQueue/fence 图形与相机双视角辨析）、SurfaceFlinger 合成（HWC overlay vs GPU Client/pre-rotation/相机层两种形态）、消费端家族八维对比（SurfaceView/TextureView/SurfaceTexture/ImageReader/录制 Surface/PreviewView）、相机预览两条路径（直通与 GL 中转时序图、时延帧数账、旋转两套解法含 Camera2Demo 实测经验、背压机制链）、7 条坑位清单、dumpsys/trace 定位与优化清单、面试速记 10 条；源码级细节指路《源码链路文档》第 5 章并与其 1.7/4.6、《接口文档》1.8、《性能分析文档》第 4/6 章、《算法集成文档》第 2 章交叉引用；README 关系图谱新增 A10 节点。
 * 2026-11-29：新增面试题集《Android\_Camera\_显示链路面试题》（56 题，8 板块：图形栈全景/BufferQueue 与缓冲管理/Fence 与同步/SurfaceFlinger 合成与 VSync/SurfaceView·TextureView 消费端选型/相机预览显示实战/trace 与 dumpsys 定位/综合场景设计，★~★★★ 分级，答案含机制/表格/坑位与逐题文档回溯），面试题集增至 7 份；README 关系图谱新增 Q7 节点并与显示链路文档 A10 互连；《Android\_Camera\_显示链路文档》补配套题集交叉引用与阅读路径。
 * 2026-12-05：全仓库事实审校，修正审校发现的错误与笔误（主文档与分章源文件同步，涉及 21 个文档文件）：①《接口文档》1.2/1.4/1.5——Camera Extensions 三个 API（`getCameraExtensionCharacteristics`/`createExtensionSession`/`CameraExtensionSession`）版本 API 33 → API 31（Android 12 引入，官方参考页核对），`CameraOfflineSession`"API 33+" → API 30 并补 `switchToOffline()` 来源与《OfflineSession 文档》交叉引用；②《性能分析文档》7.2.2——`getThermalHeadroom` 返回值语义改正：是对严重节流的接近程度，越接近 1.0 越热、1.0 = SEVERE 阈值（原文"越小越热"方向写反），降级/恢复滞回阈值随之修正（降级 > 0.85、恢复 < 0.75 且持续 60s），性能题 Q40 同步；③题集 5 处与源码对齐（系统题 Q3/Q6、APP 题 Q42/Q45、追问链链 1）——client 优先级 score 即 oom\_adj、数值越小优先级越高（原文"前台分数高"写反），不存在"录制中 ACTIVE 更不易被踢"的规则；CameraServiceWatchdog 仅包裹 flush/close、约 65s 后 abort 整个 cameraserver（原文"只杀 provider"）；④《开发知识文档》1.3/4.3/4.4——`FragmentStateAdapter` 默认即只 RESUME 当前页（`BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT` 属于旧的 `FragmentPagerAdapter`），invalidate/requestLayout 须主线程、`postInvalidate` 为线程安全版，滑动冲突交叉引用 Q23 → Q18；通用题 Q19（postInvalidate）、Q28（cached apps freezer 自 Android 11 默认启用、后台 uid 的相机准入）同步；⑤《学习文档》页面数 32 → 31（与 README 一致）；《算法集成文档》4.2 iOS 对照行的 `AVCameraCalibrationData` 改为 Android 标定元数据键（`LENS_INTRINSIC_CALIBRATION`/`LENS_DISTORTION`/`LENS_POSE_TRANSLATION`）；⑥《显示链路文档》5.1 直通时序图补 BLASTBufferQueue 消费者代理环节（onFrameAvailable → setBuffer → transactionCommittedCallback → releaseBufferCallback）；⑦笔误——性能文档 3 处"第《"、交叉引用题号 Q62 → Q66、通用题 Q18 多余空格、接口文档 `_bokeh` 多余下划线；另同步 isp\_docs/00\_intro 的"第 3 章"结构表行（主文档 9-19 扩写后分章副本未更新）。
+* 2026-12-05：按“版本能力补齐”清单新增/扩写 6 块内容（主文档与分章源文件同步）：①《接口文档》新增第 6 章“新版本能力速查（API 30→37）”（依据 SDK `api-versions.xml` 的 since 与 AOSP 发布分支逐项核对：变焦比例/离线会话/并发相机、Camera Extensions/旋转裁剪/超高分辨率、折叠态方向、流用途/10 位输出/预览防抖/时间戳基准/手电筒强度、Ultra HDR/自动取景/读出时间戳、会话配置查询/低光增强/闪光强度、混合 AE/CCT/变焦方式/夜景指示等，附能力总表与“不存在的 API”纠错）；②《接口文档》第 2 章扩写 CameraX 1.4→1.7（`SessionConfig`/Feature Group、低光增强、postview/屏幕闪光/RAW、高速录制、Jetpack Extensions、CameraController/Compose 取景器、Camera2Interop V2 与 Kotlin DSL、版本时间线），并修正旧版约 11 处 API 名与用法错误（`OUTPUT_FORMAT_JPEG_R`/`RAW_SENSOR` → `OUTPUT_FORMAT_JPEG_ULTRA_HDR`/`RAW`/`RAW_JPEG`、`PreviewCapabilities.isPreviewStabilizationSupported()` → `isStabilizationSupported()`、`SurfaceRequest` 的 `willProvideSurface`/`isAborted`/`close` → `willNotProvideSurface`、`ImageCaptureException.getCode()` → `getImageCaptureError()`、`ImageInfo.getTag()`、`OutputFileOptions.Builder(MediaStoreOutputOptions)`、`HDR_HLG_10_BIT` → `HLG_10_BIT` 等）；③新增《Android\_Camera\_测试与认证体系文档》（CDD/CTS/CTS Verifier/ITS/VTS/MPC 与保证流组合）；④《ISP/3A 文档》新增第 5 章“画质评测”；⑤新增《Android\_Camera\_大屏折叠屏适配文档》（Android 16/17 强制自适应、折叠态方向映射、多窗口相机资源竞争）；⑥新增《Android\_Camera\_录像链路文档》（Camera→编码→封装/推流）。配套新增两份题集《Android\_Camera\_CameraX面试题》（50 题）与《Android\_Camera\_新特性面试题》（50 题），题集增至 9 份；README 关系图谱/目录/文档表/更新日志同步。

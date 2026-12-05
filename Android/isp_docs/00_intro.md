@@ -18,11 +18,12 @@
 | 第 2 章 ISP 管线与图像处理算法 | ISP 全景管线（BLS→LSC→去马赛克→降噪→AWB/CCM→Gamma→锐化→CSC）、统计模块与 ANDROID_STATISTICS_*、rkisp1 实例、libcamera IPA 框架、tuning 概念 | A 层骨架 + B 层原理 |
 | 第 3 章 3A 算法深入 | AE/AWB/AF 的算法原理与 libcamera 开源实现逐函数分析（agc 两段式收敛、AWB 统计域还原与 Bayes 色温估计、ipu3 AF 爬山、闪光灯 precapture、多摄 3A 同步）、Android 3A 控制接口回顾、厂商 3A 与开源差距 | A 层源码 + B 层原理 |
 | 第 4 章 平台 HAL：高通与 MTK | CAMX/Chi-CDK 架构（CHI 层/Node 图/Topology XML/Spectra 硬件块/Chromatix）、MTK mtkcam 与 P1、两平台对比、平台 HAL 学习方法 | 4.2 以 Qualcomm 官方文档为 A 层，4.3 多为 C 层多源印证 |
+| 第 5 章 画质评测 | 指标与物理含义（OECF/DR/SNR/MTF/ΔE/shading/畸变/CA/杂光/伪影/视频/3A 行为）、ISO 标准对应、测试环境与图表、测量方法与公式、与 Android ITS 场景对应、评测报告与回归、工具链 | ISO 标准与 ITS 要求为 A 层，测量方法为 B 层 |
 
 ## 与前三份文档的关系
 
 - 前三份讲"**框架内**"：HAL 接口以上、CameraService 上下——本篇从 HAL 边界**向下**：`processCaptureRequest` 进到 vendor 之后，算法和硬件发生了什么。
 - 衔接点：`ANDROID_SENSOR_*`/`ANDROID_STATISTICS_*`/`ANDROID_CONTROL_*` 元数据（接口文档第 5 章）在本篇各章反复出现，它们正是框架与 3A/ISP 之间的"协议"。
-- 建议阅读顺序：第 1 章（成像基础）→ 第 2 章（管线全景）→ 第 3 章（算法）→ 第 4 章（平台）；有高通/MTK 设备调试经验的读者可直接跳第 4 章再回补前三章。
+- 建议阅读顺序：第 1 章（成像基础）→ 第 2 章（管线全景）→ 第 3 章（算法）→ 第 4 章（平台）→ 第 5 章（画质评测）；有高通/MTK 设备调试经验的读者可直接跳第 4 章再回补前三章。
 
 ---
